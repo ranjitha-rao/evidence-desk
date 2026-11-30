@@ -4,7 +4,7 @@
 // Optional: SITE (default evidence-desk.atlassian.net), PROJECT (default HELP).
 // Safe to re-run: an incident whose summary already exists in the project is skipped.
 import { seedRows } from '../seed/data.mjs';
-import { call, originalFieldIds, jiraDateTime } from './lib/jira.mjs';
+import { call, originalFieldIds, jiraDateTime, resolveIssue } from './lib/jira.mjs';
 
 const project = process.env.PROJECT ?? 'HELP';
 const adf = (text) => ({
@@ -42,13 +42,7 @@ for (const [summary, type, priority, , , created, resolved, , description, first
   });
 
   // Move it to a done status so Jira records a resolution.
-  const { transitions } = await call(`/rest/api/3/issue/${issue.key}/transitions`);
-  const done = transitions.find((t) => t.to?.statusCategory?.key === 'done');
-  if (done) {
-    await call(`/rest/api/3/issue/${issue.key}/transitions`, { method: 'POST', body: JSON.stringify({ transition: { id: done.id } }) });
-    console.log(`create ${issue.key} ${summary} (moved to "${done.to.name}")`);
-  } else {
-    console.log(`create ${issue.key} ${summary} (no direct transition to done: resolve it by hand)`);
-  }
+  const r = await resolveIssue(issue.key);
+  console.log(`create ${issue.key} ${summary} (${r.ok ? `resolved: ${r.how}` : `NOT resolved: ${r.how}`})`);
 }
 console.log('Check each incident shows a Resolution. If not, resolve it by hand in Jira.');

@@ -3,7 +3,7 @@
 //   export ATLASSIAN_EMAIL=... ATLASSIAN_API_TOKEN=...; node scripts/seed-nw-dates.mjs
 // Optional: PROJECT (default NW).
 import { seedRows } from '../seed/data.mjs';
-import { call, originalFieldIds, jiraDateTime } from './lib/jira.mjs';
+import { call, originalFieldIds, jiraDateTime, resolveIssue } from './lib/jira.mjs';
 
 const project = process.env.PROJECT ?? 'NW';
 const ids = await originalFieldIds();
@@ -14,6 +14,7 @@ const { issues = [] } = await call('/rest/api/3/search/jql', {
   body: JSON.stringify({ jql: `project = ${project} ORDER BY key ASC`, fields: ['summary', 'resolution'], maxResults: 100 }),
 });
 
+let failed = 0;
 for (const [summary, , , , , , created, resolved] of web) {
   const hits = issues.filter((i) => i.fields.summary === summary);
   if (hits.length !== 1) {
@@ -25,7 +26,18 @@ for (const [summary, , , , , , created, resolved] of web) {
     method: 'PUT',
     body: JSON.stringify({ fields: { [ids['Original created']]: jiraDateTime(created), [ids['Original resolved']]: jiraDateTime(resolved) } }),
   });
-  const res = issue.fields.resolution ? 'resolved' : 'unresolved';
-  const warn = Boolean(resolved) !== Boolean(issue.fields.resolution) ? '  <-- resolution does not match the seed, fix by hand' : '';
-  console.log(`update ${issue.key} "${summary}" (${res})${warn}`);
+  let note = issue.fields.resolution ? 'resolved' : 'unresolved';
+  if (resolved && !issue.fields.resolution) {
+    const r = await resolveIssue(issue.key);
+    note = r.ok ? `resolved: ${r.how}` : `NOT resolved: ${r.how}`;
+    if (!r.ok) failed++;
+  } else if (!resolved && issue.fields.resolution) {
+    note += '  <-- should be open: reopen it by hand';
+    failed++;
+  }
+  console.log(`update ${issue.key} "${summary}" (${note})`);
+}
+if (failed) {
+  console.log(`\n${failed} issue(s) need attention. If the workflow sets no resolution, edit the NW workflow's transition into Done so it sets Resolution = Done, then run this script again.`);
+  process.exitCode = 1;
 }

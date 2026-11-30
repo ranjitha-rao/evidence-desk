@@ -62,3 +62,43 @@ export async function originalFieldIds() {
 
 // "2026-09-12 09:00" -> "2026-09-12T09:00:00.000+0000" (UTC)
 export const jiraDateTime = (s) => (s ? `${s.replace(' ', 'T')}:00.000+0000` : null);
+
+const isDone = (status) => status?.statusCategory?.key === 'done';
+
+// Moves an issue to a done status and makes sure Jira records a resolution. Handles issues
+// that were imported straight into Done without one: they are moved out of Done and back,
+// and the resolution is passed on the transition when its screen offers it.
+export async function resolveIssue(key, resolutionName = 'Done') {
+  const get = () => call(`/rest/api/3/issue/${key}?fields=status,resolution`);
+  const transitions = async () => (await call(`/rest/api/3/issue/${key}/transitions?expand=transitions.fields`)).transitions ?? [];
+  const go = (t, withResolution) =>
+    call(`/rest/api/3/issue/${key}/transitions`, {
+      method: 'POST',
+      body: JSON.stringify({ transition: { id: t.id }, ...(withResolution ? { fields: { resolution: { name: resolutionName } } } : {}) }),
+    });
+
+  let issue = await get();
+  if (issue.fields.resolution) return { key, ok: true, how: 'already resolved' };
+
+  if (isDone(issue.fields.status)) {
+    const out = (await transitions()).find((t) => !isDone(t.to));
+    if (!out) return { key, ok: false, how: 'stuck in a done status with no way out' };
+    await go(out, false);
+  }
+  const into = (await transitions()).find((t) => isDone(t.to));
+  if (!into) return { key, ok: false, how: 'no transition to a done status' };
+  await go(into, Boolean(into.fields?.resolution));
+
+  issue = await get();
+  if (issue.fields.resolution) return { key, ok: true, how: `moved to "${into.to.name}"` };
+  // Last try: set it directly (works only if Resolution is on the edit screen).
+  try {
+    await call(`/rest/api/3/issue/${key}`, { method: 'PUT', body: JSON.stringify({ fields: { resolution: { name: resolutionName } } }) });
+    issue = await get();
+  } catch {
+    /* reported below */
+  }
+  return issue.fields.resolution
+    ? { key, ok: true, how: 'resolution set on edit' }
+    : { key, ok: false, how: `in "${issue.fields.status.name}" but the workflow sets no resolution` };
+}
