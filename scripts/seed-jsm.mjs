@@ -32,13 +32,26 @@ const adf = (text) => ({
 });
 
 const fields = await call('/rest/api/3/field');
-const fieldId = (name) => fields.find((f) => f.name.toLowerCase() === name.toLowerCase())?.id;
+// Forgiving match: case, extra spaces, underscores and hyphens are ignored.
+const norm = (s) => String(s ?? '').toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+const fieldId = (name) => fields.find((f) => norm(f.name) === norm(name))?.id;
 const ids = {
-  created: fieldId('Original created'),
-  resolved: fieldId('Original resolved'),
-  firstResponse: fieldId('Original first response'),
+  'Original created': fieldId('Original created'),
+  'Original resolved': fieldId('Original resolved'),
+  'Original first response': fieldId('Original first response'),
 };
-for (const [k, v] of Object.entries(ids)) if (!v) throw new Error(`Custom field for "${k}" not found. Create the three "Original ..." Date Time Picker fields first.`);
+const missing = Object.entries(ids).filter(([, v]) => !v).map(([k]) => k);
+if (missing.length) {
+  console.error(`Missing custom fields: ${missing.join(', ')}`);
+  console.error('Custom fields with "original" or a date type on this site:');
+  for (const f of fields.filter((f) => f.custom && (/original/i.test(f.name) || /date/i.test(f.schema?.type ?? '')))) {
+    console.error(`  ${f.id}  "${f.name}"  type=${f.schema?.type}  ${f.schema?.custom ?? ''}`);
+  }
+  console.error('Rename a field to the exact name above, or create it as a Date Time Picker.');
+  process.exit(1);
+}
+const wrongType = Object.entries(ids).filter(([, id]) => fields.find((f) => f.id === id)?.schema?.type !== 'datetime');
+for (const [k] of wrongType) console.warn(`Warning: "${k}" is not a Date Time Picker field; the time of day may be lost.`);
 
 const me = await call('/rest/api/3/myself');
 const { help } = seedRows(me.emailAddress ?? email, 'unused@example.com');
@@ -60,9 +73,9 @@ for (const [summary, type, priority, , , created, resolved, , description, first
         summary,
         priority: { name: priority },
         description: adf(description),
-        [ids.created]: jiraDateTime(created),
-        [ids.resolved]: jiraDateTime(resolved),
-        [ids.firstResponse]: jiraDateTime(firstResponse),
+        [ids['Original created']]: jiraDateTime(created),
+        [ids['Original resolved']]: jiraDateTime(resolved),
+        [ids['Original first response']]: jiraDateTime(firstResponse),
       },
     }),
   });

@@ -16,15 +16,17 @@ async function json(res, what) {
 // Custom fields are found by name. The "Original ..." fields hold dates carried over when issues
 // were migrated from another tool; Jira sets created/resolved to the import time.
 const FIELD_NAMES = {
-  reviewer: /^code reviewer$/i,
-  originalCreated: /^original created$/i,
-  originalResolved: /^original resolved$/i,
-  originalFirstResponse: /^original first response$/i,
+  reviewer: 'code reviewer',
+  originalCreated: 'original created',
+  originalResolved: 'original resolved',
+  originalFirstResponse: 'original first response',
 };
+// Case, extra spaces, underscores and hyphens are ignored when matching field names.
+export const normFieldName = (s) => String(s ?? '').toLowerCase().replace(/[\s_-]+/g, ' ').trim();
 
 async function findFields() {
   const fields = await json(await api.asUser().requestJira(route`/rest/api/3/field`), 'Jira fields');
-  return Object.fromEntries(Object.entries(FIELD_NAMES).map(([k, re]) => [k, fields.find((f) => re.test(f.name))?.id ?? null]));
+  return Object.fromEntries(Object.entries(FIELD_NAMES).map(([k, name]) => [k, fields.find((f) => normFieldName(f.name) === name)?.id ?? null]));
 }
 
 async function searchJql(jql, fields) {
