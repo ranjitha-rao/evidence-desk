@@ -14,6 +14,25 @@ const adf = (text) => ({
 });
 const ids = await originalFieldIds();
 
+// Check the project and its work types before creating anything.
+const proj = await call(`/rest/api/3/project/${project}`).catch(() => null);
+if (!proj) {
+  console.error(`Project ${project} was not found, or you can't see it. Create "Northwind Help" (key ${project}) from the Jira Service Management "IT service management" template.`);
+  process.exit(1);
+}
+const meta = await call(`/rest/api/3/issue/createmeta/${project}/issuetypes?maxResults=100`);
+const types = meta.issueTypes ?? meta.values ?? [];
+console.log(`Project ${proj.key} "${proj.name}" (${proj.projectTypeKey}${proj.style ? `, ${proj.style}` : ''}). Work types: ${types.map((t) => t.name).join(', ') || 'none'}`);
+const typeId = (name) => types.find((t) => t.name.toLowerCase() === name.toLowerCase())?.id;
+if (!typeId('Incident')) {
+  console.error(
+    proj.projectTypeKey !== 'service_desk'
+      ? `${project} is a ${proj.projectTypeKey} project, not a service project. Create a new JSM project from the "IT service management" template (the checks need its Incident and Change types).`
+      : `${project} has no "Incident" work type. Either create the project from the "IT service management" template, or add an "Incident" work type in Project settings → Work types.`,
+  );
+  process.exit(1);
+}
+
 const me = await call('/rest/api/3/myself');
 const { help } = seedRows(me.emailAddress ?? 'a@example.com', 'b@example.com');
 
@@ -30,7 +49,7 @@ for (const [summary, type, priority, , , created, resolved, , description, first
     body: JSON.stringify({
       fields: {
         project: { key: project },
-        issuetype: { name: type },
+        issuetype: { id: typeId(type) },
         summary,
         priority: { name: priority },
         description: adf(description),
