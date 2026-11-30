@@ -28,11 +28,11 @@ DEV_A_EMAIL=you@example.com DEV_B_EMAIL=you+dev@example.com node scripts/make-se
 
 This writes `seed/out/northwind-web.csv` and `seed/out/northwind-help.csv`. The folder is git-ignored because the files contain emails.
 
-## 2. Import into Jira (do NW first, then HELP)
+## 2. Import NW into Jira (HELP comes in step 2b)
 
 Jira's importer: **Set up space → Upload CSV → Map fields → Map values → Move users → Review**.
 
-1. **Set up space:** use settings from the existing project (Northwind Web, then Northwind Help).
+1. **Set up space:** use settings from the existing project Northwind Web.
 2. **Map fields:** open **Date and time format options** and set the format to `yyyy-MM-dd HH:mm`. Then map:
    - Summary, Issue Type → Work type, Priority, Labels, Assignee, Reporter, Description, Status, Resolution → the system fields of the same name.
    - Code reviewer → the `Code reviewer` custom field.
@@ -41,7 +41,17 @@ Jira's importer: **Set up space → Upload CSV → Map fields → Map values →
 4. **Move users:** match the two emails to the two site users.
 5. Review and import.
 
-The projects should be empty first, so the keys come out as NW-1 to NW-9 and HELP-1 to HELP-3. After the import, open NW-6 ("Patch XML parser"). It must show as unresolved, and every other NW issue must show a resolution.
+The project should be empty first, so the keys come out as NW-1 to NW-9. After the import, open NW-6 ("Patch XML parser"). It must show as unresolved, and every other NW issue must show a resolution.
+
+## 2b. Create the HELP incidents with a script
+
+The CSV importer only targets software projects, so the 3 incidents are created through the REST API:
+
+```sh
+ATLASSIAN_EMAIL=you@example.com ATLASSIAN_API_TOKEN=... node scripts/seed-jsm.mjs
+```
+
+The three "Original" fields must be on the HELP project's Incident screens, or the API refuses to set them. The script moves each incident to a done status so Jira records a resolution. Re-running it skips incidents that already exist.
 
 ## 3. Create the Confluence pages
 
