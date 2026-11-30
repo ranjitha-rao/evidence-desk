@@ -69,11 +69,14 @@ export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policy
 
   if (serviceDeskProjectKey) {
     const jsmIssues = await searchJql(
-      `project = ${serviceDeskProjectKey} AND issuetype in (Incident, Change) AND created >= "${since}" ORDER BY created ASC`,
+      // No issuetype clause: JSM type names vary ("Incident" vs "[System] Incident"), and an
+      // unknown name makes the whole JQL fail. Types are filtered after normalizing below.
+      `project = ${serviceDeskProjectKey} AND created >= "${since}" ORDER BY created ASC`,
       [...JIRA_FIELDS, 'reporter', 'comment', ...extra],
     );
     for (const issue of jsmIssues) {
       let rec = fromJiraIssue(issue, { source: 'jsm', fieldIds });
+      if (rec.type !== 'Incident' && rec.type !== 'Change') continue;
       if (rec.type === 'Incident') {
         const sla = await json(await api.asUser().requestJira(route`/rest/servicedeskapi/request/${issue.key}/sla`), 'SLA data');
         rec = withSla(rec, sla.values, issue, fieldIds);

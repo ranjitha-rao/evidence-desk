@@ -23,7 +23,9 @@ if (!proj) {
 const meta = await call(`/rest/api/3/issue/createmeta/${project}/issuetypes?maxResults=100`);
 const types = meta.issueTypes ?? meta.values ?? [];
 console.log(`Project ${proj.key} "${proj.name}" (${proj.projectTypeKey}${proj.style ? `, ${proj.style}` : ''}). Work types: ${types.map((t) => t.name).join(', ') || 'none'}`);
-const typeId = (name) => types.find((t) => t.name.toLowerCase() === name.toLowerCase())?.id;
+const plain = (n) => n.replace(/^\s*\[system\]\s*/i, '').trim().toLowerCase();
+const typeId = (name) => types.find((t) => plain(t.name) === plain(name))?.id;
+if (!typeId('Change')) console.warn(`Note: ${project} has no Change work type, so the change-approval check (CM-2) will have no evidence. See seed/README.md.`);
 if (!typeId('Incident')) {
   console.error(
     proj.projectTypeKey !== 'service_desk'

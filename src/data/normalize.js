@@ -3,6 +3,9 @@
 
 const ISSUE_KEY_RE = /\b[A-Z][A-Z0-9_]+-\d+\b/g;
 
+// JSM names its built-in types "[System] Incident", "[System] Change" and so on.
+export const workTypeName = (name) => (name ?? '').replace(/^\s*\[system\]\s*/i, '').trim() || null;
+
 export function fromJiraIssue(issue, { fieldIds = {}, source = 'jira' } = {}) {
   const f = issue.fields ?? {};
   const origCreated = fieldIds.originalCreated ? f[fieldIds.originalCreated] : null;
@@ -12,7 +15,7 @@ export function fromJiraIssue(issue, { fieldIds = {}, source = 'jira' } = {}) {
     citeKey: issue.key,
     key: issue.key,
     source,
-    type: f.issuetype?.name ?? null,
+    type: workTypeName(f.issuetype?.name),
     title: f.summary ?? '',
     text: [f.summary, adfToText(f.description)].filter(Boolean).join('\n'),
     priority: f.priority?.name ?? null,

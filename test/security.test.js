@@ -144,3 +144,13 @@ describe('migrated issues', () => {
     expect(r).toMatchObject({ firstResponseMinutes: 47, firstResponseSource: 'original-field' });
   });
 });
+
+import { workTypeName } from '../src/data/normalize.js';
+describe('JSM work type names', () => {
+  it('strips the [System] prefix', () => {
+    expect(workTypeName('[System] Incident')).toBe('Incident');
+    expect(workTypeName('[SYSTEM]  Change')).toBe('Change');
+    expect(workTypeName('Story')).toBe('Story');
+    expect(workTypeName(undefined)).toBeNull();
+  });
+});
