@@ -26,7 +26,12 @@ export const normFieldName = (s) => String(s ?? '').toLowerCase().replace(/[\s_-
 
 async function findFields() {
   const fields = await json(await api.asUser().requestJira(route`/rest/api/3/field`), 'Jira fields');
-  return Object.fromEntries(Object.entries(FIELD_NAMES).map(([k, name]) => [k, fields.find((f) => normFieldName(f.name) === name)?.id ?? null]));
+  // If names repeat, prefer the Date Time field (the reviewer is a user field, so this only affects dates).
+  const pick = (name) => {
+    const matches = fields.filter((f) => normFieldName(f.name) === name);
+    return (matches.find((f) => f.schema?.type === 'datetime') ?? matches[0])?.id ?? null;
+  };
+  return Object.fromEntries(Object.entries(FIELD_NAMES).map(([k, name]) => [k, pick(name)]));
 }
 
 async function searchJql(jql, fields) {

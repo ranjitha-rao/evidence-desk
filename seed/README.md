@@ -43,12 +43,22 @@ Jira's importer: **Set up space → Upload CSV → Map fields → Map values →
 
 The project should be empty first, so the keys come out as NW-1 to NW-9. After the import, open NW-6 ("Patch XML parser"). It must show as unresolved, and every other NW issue must show a resolution.
 
+## If the "Original" fields came out wrong
+
+The importer's "Create a new custom field" can make **Date Picker** (date only) fields, and duplicates. IR-1 needs minutes, so each name needs exactly one **Date Time Picker**:
+
+1. Run `node scripts/list-fields.mjs` to see every "Original" field with its id and type.
+2. In Settings → Work items → Fields, move every `Original created`, `Original resolved` and `Original first response` field to the trash. Then delete them from the trash as well.
+3. Create the 3 fields again as **Date Time Picker**, with the exact names, for all projects. Add them to the NW and HELP screens.
+4. Run `node scripts/seed-nw-dates.mjs`. It fills the dates on the NW issues you already imported, so you don't need to re-import.
+
 ## 2b. Create the HELP incidents with a script
 
 The CSV importer only targets software projects, so the 3 incidents are created through the REST API:
 
 ```sh
-ATLASSIAN_EMAIL=you@example.com ATLASSIAN_API_TOKEN=... node scripts/seed-jsm.mjs
+export ATLASSIAN_EMAIL=you@example.com ATLASSIAN_API_TOKEN=...   # once per terminal; never paste the token
+node scripts/seed-jsm.mjs
 ```
 
 The three "Original" fields must be on the HELP project's Incident screens, or the API refuses to set them. The script moves each incident to a done status so Jira records a resolution. Re-running it skips incidents that already exist.
@@ -56,7 +66,7 @@ The three "Original" fields must be on the HELP project's Incident screens, or t
 ## 3. Create the Confluence pages
 
 ```sh
-ATLASSIAN_EMAIL=you@example.com ATLASSIAN_API_TOKEN=... node scripts/seed-confluence.mjs
+node scripts/seed-confluence.mjs   # uses the exported variables
 ```
 
 This creates 3 policy pages and 1 postmortem page that links HELP-1.
