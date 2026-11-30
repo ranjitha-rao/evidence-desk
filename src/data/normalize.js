@@ -3,8 +3,10 @@
 
 const ISSUE_KEY_RE = /\b[A-Z][A-Z0-9_]+-\d+\b/g;
 
-export function fromJiraIssue(issue, { reviewerFieldId, source = 'jira' } = {}) {
+export function fromJiraIssue(issue, { fieldIds = {}, source = 'jira' } = {}) {
   const f = issue.fields ?? {};
+  const origCreated = fieldIds.originalCreated ? f[fieldIds.originalCreated] : null;
+  const origResolved = fieldIds.originalResolved ? f[fieldIds.originalResolved] : null;
   return {
     id: issue.key,
     citeKey: issue.key,
@@ -16,13 +18,19 @@ export function fromJiraIssue(issue, { reviewerFieldId, source = 'jira' } = {}) 
     priority: f.priority?.name ?? null,
     labels: f.labels ?? [],
     assignee: f.assignee?.accountId ?? null,
-    reviewer: reviewerFieldId ? (f[reviewerFieldId]?.accountId ?? null) : null,
-    createdAt: f.created ?? null,
-    resolvedAt: f.resolutiondate ?? null,
+    reviewer: fieldIds.reviewer ? (f[fieldIds.reviewer]?.accountId ?? null) : null,
+    // Migrated issues: prefer the dates carried over from the old tool.
+    createdAt: origCreated ?? f.created ?? null,
+    resolvedAt: f.resolutiondate ? (origResolved ?? f.resolutiondate) : null,
+    dateSource: origCreated || origResolved ? 'original-fields' : 'jira',
   };
 }
 
-export function withSla(record, slaValues, issue) {
+export function withSla(record, slaValues, issue, fieldIds = {}) {
+  const origFirst = fieldIds.originalFirstResponse ? issue?.fields?.[fieldIds.originalFirstResponse] : null;
+  if (origFirst && record.createdAt) {
+    return { ...record, firstResponseMinutes: Math.round((Date.parse(origFirst) - Date.parse(record.createdAt)) / 60000), firstResponseSource: 'original-field' };
+  }
   const ttfr = (slaValues ?? []).find((s) => /first response/i.test(s.name ?? ''));
   const cycle = ttfr?.completedCycles?.[0];
   if (cycle) return { ...record, firstResponseMinutes: Math.round(cycle.elapsedTime.millis / 60000), firstResponseSource: 'sla' };
@@ -32,7 +40,7 @@ export function withSla(record, slaValues, issue) {
     .filter((c) => c.author?.accountId && c.author.accountId !== reporter)
     .map((c) => Date.parse(c.created))
     .sort((a, b) => a - b)[0];
-  const created = Date.parse(issue?.fields?.created ?? record.createdAt);
+  const created = Date.parse(record.createdAt ?? issue?.fields?.created);
   return {
     ...record,
     firstResponseMinutes: first ? Math.round((first - created) / 60000) : null,

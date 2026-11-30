@@ -2,12 +2,23 @@
 
 The demo audit period is **2026-09-01 to 2026-11-30**. Jira's REST API can't set past dates, so issues are loaded through Jira's CSV importer. Confluence pages are created by a script. All data is fictional.
 
+## Why "Original" date fields
+
+Jira's CSV importer can't set an issue's Created or Resolved dates. It stamps them with the import time. Teams that migrate from another tool hit the same problem, and they keep the old dates in custom fields. Evidence Desk reads three optional fields by name, and prefers them when they're set:
+
+| Field name (exact) | Type | Used for |
+| --- | --- | --- |
+| `Original created` | Date Time Picker | when the issue was really opened |
+| `Original resolved` | Date Time Picker | when it was really resolved (only if Jira also shows it resolved) |
+| `Original first response` | Date Time Picker | the first reply on a JSM incident (IR-1) |
+
 ## Before you start
 
 - Jira company-managed project **NW** ("Northwind Web") with the custom field **Code reviewer** (User Picker, single user) on its screens.
 - JSM project **HELP** ("Northwind Help") from the IT service management template.
 - Confluence space **SEC** ("Security").
 - Two users on the site (DEV_A, DEV_B).
+- The three "Original" fields above. Create them in **Settings → Work items → Fields → Create new field → Date Time Picker**, and add them to the NW and HELP screens. You can also create them from the importer with "Create a new custom field", but then pick the type **Date Time Picker** and the exact names above.
 
 ## 1. Make the CSV files
 
@@ -19,15 +30,18 @@ This writes `seed/out/northwind-web.csv` and `seed/out/northwind-help.csv`. The 
 
 ## 2. Import into Jira (do NW first, then HELP)
 
-In Jira: **Settings (gear) → System → External system import → CSV**.
+Jira's importer: **Set up space → Upload CSV → Map fields → Map values → Move users → Review**.
 
-1. Upload the CSV and choose the target project (NW, then HELP).
-2. Set **Date format** to `yyyy-MM-dd HH:mm`.
-3. Map the columns. Summary, Issue Type, Priority, Labels, Assignee, Reporter, Created → Date Created, Resolved → Date Resolved, Status, Description, Comment → Comment Body, Code reviewer → the `Code reviewer` field.
-4. When asked about Status, map `Done` and `Resolved` to the project's done status, and `To Do` to the open status.
-5. Run the import, and save the import configuration so you can repeat it.
+1. **Set up space:** use settings from the existing project (Northwind Web, then Northwind Help).
+2. **Map fields:** open **Date and time format options** and set the format to `yyyy-MM-dd HH:mm`. Then map:
+   - Summary, Issue Type → Work type, Priority, Labels, Assignee, Reporter, Description, Status, Resolution → the system fields of the same name.
+   - Code reviewer → the `Code reviewer` custom field.
+   - Original created, Original resolved, Original first response → the custom fields with those names.
+3. **Map values:** map Status `Done` and `Resolved` to the project's done status, and `To Do` to the open status. Map Resolution `Done` to Done.
+4. **Move users:** match the two emails to the two site users.
+5. Review and import.
 
-The projects should be empty first, so the keys come out as NW-1 to NW-9 and HELP-1 to HELP-3.
+The projects should be empty first, so the keys come out as NW-1 to NW-9 and HELP-1 to HELP-3. After the import, open NW-6 ("Patch XML parser"). It must show as unresolved, and every other NW issue must show a resolution.
 
 ## 3. Create the Confluence pages
 

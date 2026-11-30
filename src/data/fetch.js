@@ -13,9 +13,18 @@ async function json(res, what) {
   return res.json();
 }
 
-async function findReviewerField() {
+// Custom fields are found by name. The "Original ..." fields hold dates carried over when issues
+// were migrated from another tool; Jira sets created/resolved to the import time.
+const FIELD_NAMES = {
+  reviewer: /^code reviewer$/i,
+  originalCreated: /^original created$/i,
+  originalResolved: /^original resolved$/i,
+  originalFirstResponse: /^original first response$/i,
+};
+
+async function findFields() {
   const fields = await json(await api.asUser().requestJira(route`/rest/api/3/field`), 'Jira fields');
-  return fields.find((f) => /^code reviewer$/i.test(f.name))?.id ?? null;
+  return Object.fromEntries(Object.entries(FIELD_NAMES).map(([k, re]) => [k, fields.find((f) => re.test(f.name))?.id ?? null]));
 }
 
 async function searchJql(jql, fields) {
@@ -38,26 +47,29 @@ async function searchJql(jql, fields) {
 // Inputs reaching here have passed src/security/validate.js, so keys match strict patterns
 // and are safe to place inside JQL and CQL.
 export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policySpaceKey, periodStart }) {
-  const reviewerFieldId = await findReviewerField();
+  const fieldIds = await findFields();
+  const extra = Object.values(fieldIds).filter(Boolean);
   const records = [];
   const since = periodStart;
 
+  // The JQL window uses Jira's own dates, which are never earlier than the original ones,
+  // so migrated issues are still found. The checks then filter by the effective dates.
   const jiraIssues = await searchJql(
     `project in (${projectKeys.join(',')}) AND (resolved >= "${since}" OR labels in (security-vuln, access-review)) ORDER BY created ASC`,
-    reviewerFieldId ? [...JIRA_FIELDS, reviewerFieldId] : JIRA_FIELDS,
+    [...JIRA_FIELDS, ...extra],
   );
-  records.push(...jiraIssues.map((i) => fromJiraIssue(i, { reviewerFieldId })));
+  records.push(...jiraIssues.map((i) => fromJiraIssue(i, { fieldIds })));
 
   if (serviceDeskProjectKey) {
     const jsmIssues = await searchJql(
       `project = ${serviceDeskProjectKey} AND issuetype in (Incident, Change) AND created >= "${since}" ORDER BY created ASC`,
-      [...JIRA_FIELDS, 'reporter', 'comment'],
+      [...JIRA_FIELDS, 'reporter', 'comment', ...extra],
     );
     for (const issue of jsmIssues) {
-      let rec = fromJiraIssue(issue, { source: 'jsm' });
+      let rec = fromJiraIssue(issue, { source: 'jsm', fieldIds });
       if (rec.type === 'Incident') {
         const sla = await json(await api.asUser().requestJira(route`/rest/servicedeskapi/request/${issue.key}/sla`), 'SLA data');
-        rec = withSla(rec, sla.values, issue);
+        rec = withSla(rec, sla.values, issue, fieldIds);
       } else if (rec.type === 'Change') {
         const ap = await json(await api.asUser().requestJira(route`/rest/servicedeskapi/request/${issue.key}/approval`), 'approvals');
         rec = withApproval(rec, ap.values);

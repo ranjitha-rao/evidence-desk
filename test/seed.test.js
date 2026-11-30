@@ -15,8 +15,7 @@ function records() {
     text: `${summary}\n${desc}`, labels: labels ? labels.split(' ') : [], assignee, reviewer: reviewer || null,
     createdAt: iso(created), resolvedAt: iso(resolved),
   }));
-  help.forEach(([summary, type, priority, , , created, resolved, , desc, comment], i) => {
-    const ack = comment.split(';')[0];
+  help.forEach(([summary, type, priority, , , created, resolved, , desc, ack], i) => {
     out.push({
       id: `HELP-${i + 1}`, citeKey: `HELP-${i + 1}`, key: `HELP-${i + 1}`, source: 'jsm', type, priority, title: summary,
       text: `${summary}\n${desc}`, labels: [], createdAt: iso(created), resolvedAt: iso(resolved),

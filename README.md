@@ -33,6 +33,10 @@ Built on Forge for Atlassian Codegeist 2026. Design doc: requirements, architect
 | AC-1 | Quarterly access reviews | CC6.2 | A.5.18 |
 | SD-1 | No secrets in tickets or pages | CC6.1 | A.8.12 |
 
+### Migrated issues
+
+If a site keeps dates from a previous tool in Date Time fields named `Original created`, `Original resolved` or `Original first response`, the checks use those dates. Without these fields, they use Jira's own dates. The demo site uses them because Jira's CSV importer can't backdate issues.
+
 ## Security
 
 | Control | What it does |

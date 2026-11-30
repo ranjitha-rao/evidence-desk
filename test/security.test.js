@@ -122,3 +122,25 @@ describe('date sources', () => {
     expect(r).toMatchObject({ firstResponseMinutes: 12, firstResponseSource: 'sla' });
   });
 });
+
+import { fromJiraIssue } from '../src/data/normalize.js';
+
+describe('migrated issues', () => {
+  const fieldIds = { reviewer: 'cf_r', originalCreated: 'cf_oc', originalResolved: 'cf_or', originalFirstResponse: 'cf_ofr' };
+  it('prefers Original created/resolved over import-time dates', () => {
+    const r = fromJiraIssue(
+      { key: 'NW-6', fields: { created: '2026-11-30T01:00:00Z', resolutiondate: '2026-11-30T01:00:00Z', cf_oc: '2026-09-05T08:00:00.000+0000', cf_or: '2026-09-15T11:00:00.000+0000' } },
+      { fieldIds },
+    );
+    expect(r).toMatchObject({ createdAt: '2026-09-05T08:00:00.000+0000', resolvedAt: '2026-09-15T11:00:00.000+0000', dateSource: 'original-fields' });
+  });
+  it('keeps an open issue open even if Original resolved is set', () => {
+    const r = fromJiraIssue({ key: 'NW-7', fields: { created: '2026-11-30T01:00:00Z', resolutiondate: null, cf_or: '2026-09-15T11:00:00Z' } }, { fieldIds });
+    expect(r.resolvedAt).toBeNull();
+  });
+  it('uses Original first response for migrated incidents', () => {
+    const issue = { fields: { cf_ofr: '2026-10-14T02:47:00Z' } };
+    const r = withSla({ createdAt: '2026-10-14T02:00:00Z' }, [], issue, fieldIds);
+    expect(r).toMatchObject({ firstResponseMinutes: 47, firstResponseSource: 'original-field' });
+  });
+});

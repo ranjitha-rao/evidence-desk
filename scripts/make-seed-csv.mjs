@@ -12,7 +12,11 @@ if (!A || !B || A === B) {
   process.exit(1);
 }
 
-const { web, help } = seedRows(A, B);
+const rows = seedRows(A, B);
+// Add a Resolution column so imported issues count as resolved in Jira (resolutiondate is set).
+const withResolution = (r, resolvedIdx) => [...r, r[resolvedIdx] ? 'Done' : ''];
+const web = rows.web.map((r) => withResolution(r, 7));
+const help = rows.help.map((r) => withResolution(r, 6));
 
 const csv = (rows) =>
   rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n') + '\n';
@@ -20,10 +24,10 @@ const csv = (rows) =>
 mkdirSync('seed/out', { recursive: true });
 writeFileSync(
   'seed/out/northwind-web.csv',
-  csv([['Summary', 'Issue Type', 'Priority', 'Labels', 'Assignee', 'Code reviewer', 'Created', 'Resolved', 'Status', 'Description'], ...web]),
+  csv([['Summary', 'Issue Type', 'Priority', 'Labels', 'Assignee', 'Code reviewer', 'Original created', 'Original resolved', 'Status', 'Description', 'Resolution'], ...web]),
 );
 writeFileSync(
   'seed/out/northwind-help.csv',
-  csv([['Summary', 'Issue Type', 'Priority', 'Reporter', 'Assignee', 'Created', 'Resolved', 'Status', 'Description', 'Comment'], ...help]),
+  csv([['Summary', 'Issue Type', 'Priority', 'Reporter', 'Assignee', 'Original created', 'Original resolved', 'Status', 'Description', 'Original first response', 'Resolution'], ...help]),
 );
 console.log('Wrote seed/out/northwind-web.csv (9 issues) and seed/out/northwind-help.csv (3 incidents).');
