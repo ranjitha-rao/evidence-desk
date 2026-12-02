@@ -74,7 +74,6 @@ const App = () => {
 
   return (
     <Stack space="space.300">
-      <Heading as="h1">Evidence Desk</Heading>
       <Text>Checks SOC 2 and ISO 27001 controls against your Jira, Jira Service Management and Confluence records. Results are computed by code from records you can see.</Text>
 
       <Inline space="space.200" shouldWrap>
