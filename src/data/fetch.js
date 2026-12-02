@@ -120,11 +120,18 @@ export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policy
 // Creates the evidence pack as a DRAFT page. A person reviews and publishes it in Confluence;
 // the agent can never publish on its own.
 export async function createDraftPage({ spaceKey, title, storageBody }) {
-  const res = await api.asUser().requestConfluence(route`/wiki/rest/api/content`, {
+  // Confluence's v1 content API answers 410 Gone for page creation, so this uses v2,
+  // which needs the space id rather than its key.
+  const spaces = await json(await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?keys=${spaceKey}&limit=1`), 'the Confluence space');
+  const spaceId = spaces.results?.[0]?.id;
+  if (!spaceId) throw new Error(`Confluence space ${spaceKey} was not found, or you can't see it`);
+  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'page', status: 'draft', title, space: { key: spaceKey }, body: { storage: { value: storageBody, representation: 'storage' } } }),
+    body: JSON.stringify({ spaceId, status: 'draft', title, body: { representation: 'storage', value: storageBody } }),
   });
   const page = await json(res, 'the new Confluence page');
-  return { id: page.id, url: page._links?.base && page._links?.webui ? page._links.base + page._links.webui : null };
+  const base = page._links?.base ?? spaces._links?.base ?? '';
+  const link = page._links?.editui ?? page._links?.webui;
+  return { id: page.id, url: base && link ? base + link : null };
 }

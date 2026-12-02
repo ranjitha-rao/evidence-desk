@@ -1,5 +1,5 @@
 # Evidence Desk: a Rovo agent that gets a team audit-ready for SOC 2 and ISO 27001.
-# Run `forge register` to replace the app id, then `forge lint` and `forge eligibility`.
+# App id is the registered evidence_desk app. Run `forge lint` and `forge eligibility`.
 modules:
   rovo:agent:
     - key: evidence-desk-agent
@@ -121,11 +121,11 @@ resources:
     path: src/frontend/index.jsx
 
 app:
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/88885663-0b92-4a67-b2a6-0f5dfa99a6ef
   runtime:
     name: nodejs24.x
 
-# Least privilege: read-only everywhere except one Confluence write, used only to create draft pages.
+# Least privilege: read-only everywhere except one Confluence write (write:page:confluence), used only to create draft pages.
 # No `external` permissions, so the app makes no calls outside Atlassian (Runs on Atlassian).
 permissions:
   scopes:
@@ -134,4 +134,5 @@ permissions:
     - read:servicedesk-request
     - read:confluence-content.all
     - search:confluence
-    - write:confluence-content
+    - read:space:confluence
+    - write:page:confluence

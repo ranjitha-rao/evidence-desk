@@ -42,7 +42,7 @@ If a site keeps dates from a previous tool in Date Time fields named `Original c
 | Control | What it does |
 | --- | --- |
 | Runs on Atlassian | No `external` permissions; data in Forge SQL. CI fails if the manifest declares egress. |
-| Least privilege | Six scopes, read-only except `write:confluence-content`, used only to create draft pages. |
+| Least privilege | Seven scopes, read-only except `write:page:confluence`, used only to create draft pages. |
 | User-scoped reads | All product reads use `asUser()`. CI fails on `asApp()` in `src/data`. |
 | Prompt-injection defense | Results come from code; excerpts are wrapped as untrusted; a scanner flags instruction-like text; the agent's only write is a draft. |
 | Verifier | Narrative sentences must cite a record read in this run and must not call a failed control passed. |
@@ -60,7 +60,8 @@ If a site keeps dates from a previous tool in Date Time fields named `Original c
 | `read:servicedesk-request` | Read JSM SLA and approval data |
 | `read:confluence-content.all` | Read policy and postmortem pages |
 | `search:confluence` | CQL search for labeled pages |
-| `write:confluence-content` | Create the draft evidence page (the only write) |
+| `read:space:confluence` | Look up the space id for the draft page |
+| `write:page:confluence` | Create the draft evidence page (the only write) |
 
 ## Develop
 

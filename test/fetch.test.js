@@ -21,7 +21,18 @@ vi.mock('@forge/api', () => {
     return respond(500);
   };
   const route = (strings, ...vals) => strings.reduce((a, s, i) => a + s + (i < vals.length ? vals[i] : ''), '');
-  return { default: { asUser: () => ({ requestJira }) }, route };
+  const requestConfluence = async (path, init) => {
+    const p = String(path);
+    if (p.startsWith('/wiki/api/v2/spaces?keys=SECURITY')) return respond(200, { results: [{ id: '98305', key: 'SECURITY' }], _links: { base: 'https://x.atlassian.net/wiki' } });
+    if (p === '/wiki/api/v2/pages' && init?.method === 'POST') {
+      const body = JSON.parse(init.body);
+      if (body.spaceId !== '98305' || body.status !== 'draft') return respond(400);
+      return respond(200, { id: '123', _links: { editui: '/pages/resumedraft.action?draftId=123' } });
+    }
+    if (p === '/wiki/rest/api/content') return respond(410);
+    return respond(404);
+  };
+  return { default: { asUser: () => ({ requestJira, requestConfluence }) }, route };
 });
 
 describe('fetchEvidence', () => {
@@ -37,5 +48,13 @@ describe('fetchEvidence', () => {
     const { fetchEvidence } = await import('../src/data/fetch.js');
     const records = await fetchEvidence({ projectKeys: ['NW'], serviceDeskProjectKey: 'HELP', periodStart: '2026-09-01' });
     expect(records.find((r) => r.key === 'HELP-8').approval).toEqual({ status: 'approved', decidedAt: '2026-10-01T12:00:00+0000' });
+  });
+});
+
+describe('createDraftPage', () => {
+  it('creates a draft through the v2 pages API using the space id', async () => {
+    const { createDraftPage } = await import('../src/data/fetch.js');
+    const page = await createDraftPage({ spaceKey: 'SECURITY', title: 'Pack', storageBody: '<p>x</p>' });
+    expect(page).toEqual({ id: '123', url: 'https://x.atlassian.net/wiki/pages/resumedraft.action?draftId=123' });
   });
 });
