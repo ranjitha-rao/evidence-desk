@@ -130,7 +130,11 @@ export async function createDraftPage({ spaceKey, title, storageBody }) {
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ spaceId, status: 'draft', title, body: { representation: 'storage', value: storageBody } }),
   });
-  const page = await json(res, 'the new Confluence page');
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200);
+    throw new Error(`Could not create the draft page with the v2 pages API (HTTP ${res.status}) ${detail}`.trim());
+  }
+  const page = await res.json();
   const base = page._links?.base ?? spaces._links?.base ?? '';
   const link = page._links?.editui ?? page._links?.webui;
   return { id: page.id, url: base && link ? base + link : null };

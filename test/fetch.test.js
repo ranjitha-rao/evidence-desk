@@ -7,7 +7,7 @@ const issue = (key, type, labels = []) => ({
 });
 const approved = issue('HELP-8', '[System] Service request with approvals', ['change']);
 approved.fields.customfield_10050 = [{ name: 'Change approval', finalDecision: 'approved', completedDate: { iso8601: '2026-10-01T12:00:00+0000' } }];
-const respond = (status, body = {}) => ({ status, ok: status < 300, json: async () => body });
+const respond = (status, body = {}) => ({ status, ok: status < 300, json: async () => body, text: async () => JSON.stringify(body) });
 
 vi.mock('@forge/api', () => {
   const requestJira = async (path, init) => {
