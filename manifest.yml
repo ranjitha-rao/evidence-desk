@@ -101,6 +101,20 @@ modules:
       handler: index.runControlChecks
     - key: draft-pack-fn
       handler: index.draftPack
+    - key: resolver-fn
+      handler: resolver.handler
+
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+
+  jira:globalPage:
+    - key: evidence-desk-page
+      title: Evidence Desk
+      resource: main
+      resolver:
+        function: resolver-fn
+      render: native
 
   sql:
     - key: main

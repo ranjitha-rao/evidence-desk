@@ -16,12 +16,17 @@
   "dependencies": {
     "@forge/api": "8.5.0",
     "@forge/sql": "4.0.10",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@forge/resolver": "2.0.2",
+    "@forge/react": "12.6.0",
+    "@forge/bridge": "7.4.0",
+    "react": "18.3.1"
   },
   "devDependencies": {
     "vitest": "5.1.1"
   },
   "overrides": {
-    "glob": "14.0.6"
+    "glob": "14.0.6",
+    "prosemirror-view": "1.42.3"
   }
 }
