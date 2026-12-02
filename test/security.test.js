@@ -154,3 +154,18 @@ describe('JSM work type names', () => {
     expect(workTypeName(undefined)).toBeNull();
   });
 });
+
+import { isChangeRequest } from '../src/controls/catalog.js';
+describe('VM-1 and CM-2 edge cases', () => {
+  it('ages open vulnerabilities only up to now when the period ends in the future', () => {
+    const vm1 = CONTROLS.find((c) => c.id === 'VM-1');
+    const rec = { id: 'NW-6', source: 'jira', labels: ['security-vuln'], priority: 'Highest', createdAt: '2026-12-01T00:00:00Z', resolvedAt: null };
+    expect(vm1.check([rec], { start: '2026-09-01', end: '2026-12-31', asOf: '2026-12-15T00:00:00Z' }).status).toBe('pass');
+    expect(vm1.check([rec], { start: '2026-09-01', end: '2026-12-31', asOf: '2027-01-20T00:00:00Z' }).exceptions[0].reason).toBe('Still open after 30 days');
+  });
+  it('treats labeled JSM requests as changes', () => {
+    expect(isChangeRequest({ source: 'jsm', type: 'Service request with approvals', labels: ['change'] })).toBe(true);
+    expect(isChangeRequest({ source: 'jsm', type: 'Change', labels: [] })).toBe(true);
+    expect(isChangeRequest({ source: 'jira', type: 'Task', labels: ['change'] })).toBe(false);
+  });
+});

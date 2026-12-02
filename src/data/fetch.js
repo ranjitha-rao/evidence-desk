@@ -2,6 +2,7 @@
 // that person can already open. Nothing here uses asApp for reads.
 import api, { route } from '@forge/api';
 import { fromJiraIssue, withSla, withApproval, fromConfluencePage } from './normalize.js';
+import { isChangeRequest } from '../controls/catalog.js';
 
 const MAX_ISSUES = 200;
 const MAX_PAGES = 100;
@@ -76,11 +77,12 @@ export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policy
     );
     for (const issue of jsmIssues) {
       let rec = fromJiraIssue(issue, { source: 'jsm', fieldIds });
-      if (rec.type !== 'Incident' && rec.type !== 'Change') continue;
+      const change = isChangeRequest(rec);
+      if (rec.type !== 'Incident' && !change) continue;
       if (rec.type === 'Incident') {
         const sla = await json(await api.asUser().requestJira(route`/rest/servicedeskapi/request/${issue.key}/sla`), 'SLA data');
         rec = withSla(rec, sla.values, issue, fieldIds);
-      } else if (rec.type === 'Change') {
+      } else if (change) {
         const ap = await json(await api.asUser().requestJira(route`/rest/servicedeskapi/request/${issue.key}/approval`), 'approvals');
         rec = withApproval(rec, ap.values);
       }

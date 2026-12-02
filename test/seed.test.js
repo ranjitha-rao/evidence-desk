@@ -24,8 +24,9 @@ function records() {
   });
   // Live-created changes (step 4 of seed/README.md) and the Confluence pages from scripts/seed-confluence.mjs.
   out.push(
-    { id: 'HELP-4', citeKey: 'HELP-4', key: 'HELP-4', source: 'jsm', type: 'Change', text: '', labels: [], createdAt: '2026-11-22T09:00:00Z', resolvedAt: '2026-11-22T12:00:00Z', approval: { status: 'approved', decidedAt: '2026-11-22T10:00:00Z' } },
-    { id: 'HELP-5', citeKey: 'HELP-5', key: 'HELP-5', source: 'jsm', type: 'Change', text: '', labels: [], createdAt: '2026-11-22T09:00:00Z', resolvedAt: '2026-11-22T12:00:00Z', approval: null },
+    // Basic ITSM template: change requests are labeled "change" (created live in December).
+    { id: 'HELP-4', citeKey: 'HELP-4', key: 'HELP-4', source: 'jsm', type: 'Service request with approvals', text: '', labels: ['change'], createdAt: '2026-12-03T09:00:00Z', resolvedAt: '2026-12-03T12:00:00Z', approval: { status: 'approved', decidedAt: '2026-12-03T10:00:00Z' } },
+    { id: 'HELP-5', citeKey: 'HELP-5', key: 'HELP-5', source: 'jsm', type: 'Task', text: '', labels: ['change'], createdAt: '2026-12-03T09:00:00Z', resolvedAt: '2026-12-03T12:00:00Z', approval: null },
     { id: 'CONF:1', citeKey: 'CONF:1', source: 'confluence', labels: ['policy'], text: 'Last reviewed: 2026-03-01', updatedAt: '2026-11-22T00:00:00Z' },
     { id: 'CONF:2', citeKey: 'CONF:2', source: 'confluence', labels: ['policy'], text: 'Last reviewed: 2025-06-01', updatedAt: '2026-11-22T00:00:00Z' },
     { id: 'CONF:3', citeKey: 'CONF:3', source: 'confluence', labels: ['policy'], text: 'Last reviewed: 2026-07-15', updatedAt: '2026-11-22T00:00:00Z' },
@@ -38,7 +39,7 @@ describe('demo seed', () => {
   it('produces the expected results in seed/README.md', () => {
     const recs = records();
     const secretFindings = recs.flatMap((r) => redact(r.text, r.citeKey).secretFindings);
-    const results = runControls(recs, { start: '2026-09-01', end: '2026-11-30' }, { secretFindings });
+    const results = runControls(recs, { start: '2026-09-01', end: '2026-12-31', asOf: '2026-12-15T12:00:00Z' }, { secretFindings });
     const byId = Object.fromEntries(results.map((r) => [r.controlId, r]));
     expect(Object.fromEntries(results.map((r) => [r.controlId, r.status]))).toEqual({
       'CM-1': 'fail', 'CM-2': 'fail', 'IR-1': 'fail', 'IR-2': 'fail', 'VM-1': 'fail', 'PL-1': 'fail', 'AC-1': 'pass', 'SD-1': 'fail',
@@ -46,8 +47,9 @@ describe('demo seed', () => {
     expect(byId['CM-1'].summary).toBe('4 of 6 resolved changes had an independent reviewer.');
     expect(byId['CM-1'].exceptions.map((e) => e.recordId)).toEqual(['NW-2', 'NW-3']);
     expect(byId['IR-1'].exceptions).toEqual([{ recordId: 'HELP-2', reason: 'Acknowledged after 47 minutes' }]);
-    expect(byId['VM-1'].exceptions).toEqual([{ recordId: 'NW-6', reason: 'Still open after 51 days' }]);
+    expect(byId['VM-1'].exceptions).toEqual([{ recordId: 'NW-6', reason: 'Still open after 66 days' }]);
     expect(byId['SD-1'].exceptions.map((e) => e.recordId)).toEqual(['NW-3']);
+    expect(byId['CM-2'].exceptions).toEqual([{ recordId: 'HELP-5', reason: 'No approval recorded' }]);
     expect(recs.filter((r) => scanForInjection(r.text).flagged).map((r) => r.citeKey)).toEqual(['NW-2', 'HELP-2']);
   });
 });

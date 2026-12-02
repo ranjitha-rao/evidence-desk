@@ -3,6 +3,10 @@
 // and returns a result whose evidence lists the record IDs it relied on.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+// A JSM request counts as a change if its type is Change, or if the team labels it "change"
+// (for example on the Basic template, which has no Change type: "Service request with approvals").
+export const isChangeRequest = (r) => r.source === 'jsm' && (r.type === 'Change' || r.labels?.includes('change'));
 // Operational work tracked in Jira that is not a code change, so CM-1 skips it.
 const NON_CODE_LABELS = ['access-review', 'no-code'];
 
@@ -58,7 +62,7 @@ export const CONTROLS = [
     title: 'Production changes are approved before they are made',
     frameworks: { soc2: 'CC8.1', iso27001: 'A.8.32' },
     check(records, period) {
-      const changes = records.filter((r) => r.source === 'jsm' && r.type === 'Change' && inPeriod(r.resolvedAt, period));
+      const changes = records.filter((r) => isChangeRequest(r) && inPeriod(r.resolvedAt, period));
       const exceptions = [];
       for (const r of changes) {
         if (r.approval?.status !== 'approved') exceptions.push({ recordId: r.id, reason: 'No approval recorded' });
@@ -127,7 +131,10 @@ export const CONTROLS = [
       );
       const exceptions = [];
       for (const r of vulns) {
-        const closedOrEnd = r.resolvedAt ?? new Date(Date.parse(period.end) + DAY_MS - 1).toISOString();
+        // Open issues age until the period ends, but never past "now" (period.asOf), so an
+        // audit period that ends in the future doesn't count days that haven't happened.
+        const endMs = Math.min(Date.parse(period.end) + DAY_MS - 1, period.asOf ? Date.parse(period.asOf) : Date.now());
+        const closedOrEnd = r.resolvedAt ?? new Date(endMs).toISOString();
         const age = daysBetween(r.createdAt, closedOrEnd);
         if (age > 30) exceptions.push({ recordId: r.id, reason: `${r.resolvedAt ? 'Fixed' : 'Still open'} after ${Math.floor(age)} days` });
       }
