@@ -14,6 +14,13 @@ async function json(res, what) {
   return res.json();
 }
 
+// The JSM request endpoints (SLA, approvals) answer 404 for issues that have no request type,
+// such as a Task created in the service project. That means "no SLA or approval data", not an error.
+async function optionalJson(res, what) {
+  if (res.status === 404) return { values: [] };
+  return json(res, what);
+}
+
 // Custom fields are found by name. The "Original ..." fields hold dates carried over when issues
 // were migrated from another tool; Jira sets created/resolved to the import time.
 const FIELD_NAMES = {
@@ -80,10 +87,10 @@ export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policy
       const change = isChangeRequest(rec);
       if (rec.type !== 'Incident' && !change) continue;
       if (rec.type === 'Incident') {
-        const sla = await json(await api.asUser().requestJira(route`/rest/servicedeskapi/request/${issue.key}/sla`), 'SLA data');
+        const sla = await optionalJson(await api.asUser().requestJira(route`/rest/servicedeskapi/request/${issue.key}/sla`), 'SLA data');
         rec = withSla(rec, sla.values, issue, fieldIds);
       } else if (change) {
-        const ap = await json(await api.asUser().requestJira(route`/rest/servicedeskapi/request/${issue.key}/approval`), 'approvals');
+        const ap = await optionalJson(await api.asUser().requestJira(route`/rest/servicedeskapi/request/${issue.key}/approval`), 'approvals');
         rec = withApproval(rec, ap.values);
       }
       records.push(rec);
