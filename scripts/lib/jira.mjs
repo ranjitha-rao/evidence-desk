@@ -5,16 +5,19 @@ if (!email || !token) {
   console.error('Set ATLASSIAN_EMAIL and ATLASSIAN_API_TOKEN with `export` first. Never paste the token anywhere.');
   process.exit(1);
 }
-const auth = 'Basic ' + Buffer.from(`${email}:${token}`).toString('base64');
-
-export async function call(path, init = {}) {
-  const res = await fetch(`https://${site}${path}`, {
-    ...init,
-    headers: { Authorization: auth, Accept: 'application/json', 'Content-Type': 'application/json', ...init.headers },
-  });
-  if (!res.ok) throw new Error(`${init.method ?? 'GET'} ${path} -> HTTP ${res.status}: ${(await res.text()).slice(0, 400)}`);
-  return res.status === 204 ? null : res.json();
+// Returns a REST caller for one account. The seed uses a second account to approve a change.
+export function caller(user, apiToken) {
+  const auth = 'Basic ' + Buffer.from(`${user}:${apiToken}`).toString('base64');
+  return async function call(path, init = {}) {
+    const res = await fetch(`https://${site}${path}`, {
+      ...init,
+      headers: { Authorization: auth, Accept: 'application/json', 'Content-Type': 'application/json', ...init.headers },
+    });
+    if (!res.ok) throw new Error(`${init.method ?? 'GET'} ${path} -> HTTP ${res.status}: ${(await res.text()).slice(0, 400)}`);
+    return res.status === 204 ? null : res.json().catch(() => null);
+  };
 }
+export const call = caller(email, token);
 
 export const norm = (s) => String(s ?? '').toLowerCase().replace(/[\s_-]+/g, ' ').trim();
 

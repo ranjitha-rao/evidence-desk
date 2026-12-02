@@ -2,6 +2,19 @@
 
 The demo audit period is **2026-09-01 to 2026-12-31**. Jira's REST API can't set past dates, so issues are loaded through Jira's CSV importer. Confluence pages are created by a script. All data is fictional.
 
+## Quick route: one script (fresh sites, demo sites, judges)
+
+On a fresh site, one script builds everything: the 4 custom fields, projects NW and HELP, their screens, the 9 NW issues, the 3 incidents, both change requests (the second user approves one), and the SECURITY space with its 4 pages. You need two users on the site, each with an API token (id.atlassian.com → Security → API tokens).
+
+```sh
+export SITE=your-site.atlassian.net
+export ATLASSIAN_EMAIL=admin@example.com ATLASSIAN_API_TOKEN=...      # site admin
+export APPROVER_EMAIL=second@example.com APPROVER_API_TOKEN=...       # a second user on the site
+node scripts/seed-site.mjs
+```
+
+It's safe to re-run, because anything that exists is kept. If a step can't be automated on your site, it stops or lists what to do by hand at the end. The manual route below is how the first site was built, and it still works.
+
 ## Why "Original" date fields
 
 Jira's CSV importer can't set an issue's Created or Resolved dates. It stamps them with the import time. Teams that migrate from another tool hit the same problem, and they keep the old dates in custom fields. Evidence Desk reads three optional fields by name, and prefers them when they're set:

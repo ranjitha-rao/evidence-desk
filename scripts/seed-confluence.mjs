@@ -1,30 +1,36 @@
-// Creates the demo policy and postmortem pages in the Confluence space SECURITY. Safe to re-run:
-// a page whose title already exists in the space is skipped.
+// Creates the demo policy and postmortem pages in a Confluence space (default SECURITY), creating
+// the space first if it doesn't exist. Safe to re-run: a page whose title exists is skipped.
 //   export ATLASSIAN_EMAIL=... ATLASSIAN_API_TOKEN=...; node scripts/seed-confluence.mjs
-// Optional: SITE (default evidence-desk.atlassian.net), SPACE (default SECURITY), PROJECT (default HELP).
+// Optional: SITE, SPACE (default SECURITY), PROJECT (default HELP).
 // The postmortem links the checkout incident by its real key, looked up by summary.
-const site = process.env.SITE ?? 'evidence-desk.atlassian.net';
+import { call } from './lib/jira.mjs';
+
 const space = process.env.SPACE ?? 'SECURITY';
 const project = process.env.PROJECT ?? 'HELP';
-const { ATLASSIAN_EMAIL: email, ATLASSIAN_API_TOKEN: token } = process.env;
-if (!email || !token) {
-  console.error('Set ATLASSIAN_EMAIL and ATLASSIAN_API_TOKEN (never commit them).');
-  process.exit(1);
-}
-const auth = 'Basic ' + Buffer.from(`${email}:${token}`).toString('base64');
-const base = `https://${site}/wiki/rest/api`;
 
-const found = await fetch(`https://${site}/rest/api/3/search/jql`, {
+const found = await call('/rest/api/3/search/jql', {
   method: 'POST',
-  headers: { Authorization: auth, Accept: 'application/json', 'Content-Type': 'application/json' },
   body: JSON.stringify({ jql: `project = ${project} AND summary ~ "\\"Checkout returning 500 errors\\""`, fields: ['summary'], maxResults: 5 }),
-}).then((r) => (r.ok ? r.json() : { issues: [] }));
+}).catch(() => ({ issues: [] }));
 const incident = found.issues?.find((i) => i.fields.summary === 'Checkout returning 500 errors')?.key;
 if (!incident) {
   console.error(`Incident "Checkout returning 500 errors" not found in ${project}. Run scripts/seed-jsm.mjs first.`);
   process.exit(1);
 }
 console.log(`Postmortem will link ${incident}.`);
+
+// The space: look it up by key, and create it if it's missing (v2 first, then v1).
+async function ensureSpace() {
+  const got = await call(`/wiki/api/v2/spaces?keys=${encodeURIComponent(space)}&limit=1`);
+  if (got.results?.length) return got.results[0].id;
+  const body = JSON.stringify({ key: space, name: space === 'SECURITY' ? 'Security' : space });
+  const made =
+    (await call('/wiki/api/v2/spaces', { method: 'POST', body }).catch(() => null)) ??
+    (await call('/wiki/rest/api/space', { method: 'POST', body }));
+  console.log(`create space ${space}`);
+  return String(made.id);
+}
+const spaceId = await ensureSpace();
 
 const PAGES = [
   { title: 'Information Security Policy', label: 'policy', body: '<p>Owner: Security</p><p>Last reviewed: 2026-03-01</p><p>This policy sets how Northwind Ledger protects customer data.</p>' },
@@ -33,27 +39,20 @@ const PAGES = [
   { title: 'Postmortem: Checkout returning 500 errors', label: 'postmortem', body: `<p>Incident: ${incident}</p><p>Root cause: a bad deploy of 2.4. Rolled back after 2 hours.</p><p>Actions: add a canary stage.</p>` },
 ];
 
-async function call(path, init = {}) {
-  const res = await fetch(`${base}${path}`, { ...init, headers: { Authorization: auth, Accept: 'application/json', 'Content-Type': 'application/json', ...init.headers } });
-  if (!res.ok) throw new Error(`${init.method ?? 'GET'} ${path} -> HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  return res.json();
-}
-
 for (const p of PAGES) {
-  const found = await call(`/content?spaceKey=${encodeURIComponent(space)}&title=${encodeURIComponent(p.title)}`);
-  if (found.results?.length) {
-    console.log(`skip   ${p.title} (exists, id ${found.results[0].id})`);
-    continue;
+  const existing = await call(`/wiki/api/v2/pages?space-id=${spaceId}&title=${encodeURIComponent(p.title)}&limit=1`);
+  let id = existing.results?.[0]?.id;
+  if (id) {
+    console.log(`skip   ${p.title} (exists, id ${id})`);
+  } else {
+    const page = await call('/wiki/api/v2/pages', {
+      method: 'POST',
+      body: JSON.stringify({ spaceId, status: 'current', title: p.title, body: { representation: 'storage', value: p.body } }),
+    });
+    id = page.id;
+    console.log(`create ${p.title} (id ${id})`);
   }
-  const page = await call('/content', {
-    method: 'POST',
-    body: JSON.stringify({
-      type: 'page',
-      title: p.title,
-      space: { key: space },
-      body: { storage: { value: p.body, representation: 'storage' } },
-      metadata: { labels: [{ prefix: 'global', name: p.label }] },
-    }),
-  });
-  console.log(`create ${p.title} (id ${page.id}, label ${p.label})`);
+  // Labels are only writable through v1. Adding an existing label is harmless.
+  await call(`/wiki/rest/api/content/${id}/label`, { method: 'POST', body: JSON.stringify([{ prefix: 'global', name: p.label }]) });
 }
+console.log(`Done. Use space key ${space} in Evidence Desk.`);
