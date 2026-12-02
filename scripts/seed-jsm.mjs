@@ -41,8 +41,11 @@ const { help } = seedRows(me.emailAddress ?? 'a@example.com', 'b@example.com');
 for (const [summary, type, priority, , , created, resolved, , description, firstResponse] of help) {
   const jql = `project = ${project} AND summary ~ "\\"${summary.replace(/"/g, '')}\\""`;
   const existing = await call('/rest/api/3/search/jql', { method: 'POST', body: JSON.stringify({ jql, fields: ['summary'], maxResults: 5 }) });
-  if (existing.issues?.some((i) => i.fields.summary === summary)) {
-    console.log(`skip   ${summary} (exists)`);
+  const found = existing.issues?.find((i) => i.fields.summary === summary);
+  if (found) {
+    // Already created: just make sure it sits in a proper resolved status (fixes "Canceled").
+    const r = resolved ? await resolveIssue(found.key) : { ok: true, how: 'left open' };
+    console.log(`exists ${found.key} ${summary} (${r.ok ? r.how : `NOT resolved: ${r.how}`})`);
     continue;
   }
 
@@ -66,4 +69,4 @@ for (const [summary, type, priority, , , created, resolved, , description, first
   const r = await resolveIssue(issue.key);
   console.log(`create ${issue.key} ${summary} (${r.ok ? `resolved: ${r.how}` : `NOT resolved: ${r.how}`})`);
 }
-console.log('Check each incident shows a Resolution. If not, resolve it by hand in Jira.');
+console.log('Each incident should now be in Resolved (or Done/Completed), never Canceled.');

@@ -64,41 +64,64 @@ export async function originalFieldIds() {
 export const jiraDateTime = (s) => (s ? `${s.replace(' ', 'T')}:00.000+0000` : null);
 
 const isDone = (status) => status?.statusCategory?.key === 'done';
+const BAD = /cancel|declin|reject|won.?t|duplicate|obsolete/i;
+const GOOD = /resolv|done|complet|close|fix/i;
+const goodDone = (status) => isDone(status) && !BAD.test(status?.name ?? '');
 
-// Moves an issue to a done status and makes sure Jira records a resolution. Handles issues
-// that were imported straight into Done without one: they are moved out of Done and back,
-// and the resolution is passed on the transition when its screen offers it.
+// Moves an issue to a proper done status (Resolved, Done, Completed or Closed, never Canceled or
+// Declined) and makes sure Jira records a resolution. It walks up to 5 transitions, for example
+// Open -> Work in progress -> Resolved, and reopens issues sitting in a cancel-like or
+// unresolved done status first.
 export async function resolveIssue(key, resolutionName = 'Done') {
   const get = () => call(`/rest/api/3/issue/${key}?fields=status,resolution`);
   const transitions = async () => (await call(`/rest/api/3/issue/${key}/transitions?expand=transitions.fields`)).transitions ?? [];
-  const go = (t, withResolution) =>
-    call(`/rest/api/3/issue/${key}/transitions`, {
-      method: 'POST',
-      body: JSON.stringify({ transition: { id: t.id }, ...(withResolution ? { fields: { resolution: { name: resolutionName } } } : {}) }),
-    });
+  const go = async (t) => {
+    const body = { transition: { id: t.id } };
+    if (isDone(t.to) && t.fields?.resolution) {
+      const allowed = t.fields.resolution.allowedValues?.map((v) => v.name) ?? [];
+      const name = allowed.find((n) => n === resolutionName) ?? allowed.find((n) => GOOD.test(n) && !BAD.test(n)) ?? resolutionName;
+      body.fields = { resolution: { name } };
+    }
+    await call(`/rest/api/3/issue/${key}/transitions`, { method: 'POST', body: JSON.stringify(body) });
+  };
 
   let issue = await get();
-  if (issue.fields.resolution) return { key, ok: true, how: 'already resolved' };
+  if (goodDone(issue.fields.status) && issue.fields.resolution) return { key, ok: true, how: `already in "${issue.fields.status.name}"` };
 
+  // Leave a cancel-like or unresolved done status first.
   if (isDone(issue.fields.status)) {
-    const out = (await transitions()).find((t) => !isDone(t.to));
-    if (!out) return { key, ok: false, how: 'stuck in a done status with no way out' };
-    await go(out, false);
+    const out = (await transitions()).find((t) => !isDone(t.to) && !BAD.test(t.name));
+    if (!out) return { key, ok: false, how: `stuck in "${issue.fields.status.name}" with no way to reopen` };
+    await go(out);
+    issue = await get();
   }
-  const into = (await transitions()).find((t) => isDone(t.to));
-  if (!into) return { key, ok: false, how: 'no transition to a done status' };
-  await go(into, Boolean(into.fields?.resolution));
 
-  issue = await get();
-  if (issue.fields.resolution) return { key, ok: true, how: `moved to "${into.to.name}"` };
-  // Last try: set it directly (works only if Resolution is on the edit screen).
+  const seen = new Set([issue.fields.status.name]);
+  for (let step = 0; step < 5; step++) {
+    const ts = await transitions();
+    const into = ts.filter((t) => goodDone(t.to) && !BAD.test(t.name)).sort((a, b) => GOOD.test(b.to.name) - GOOD.test(a.to.name))[0];
+    if (into) {
+      await go(into);
+      issue = await get();
+      if (issue.fields.resolution) return { key, ok: true, how: `moved to "${issue.fields.status.name}"` };
+      break;
+    }
+    // No proper done transition yet: step through a working status we haven't visited (prefer "progress").
+    const next = ts
+      .filter((t) => !isDone(t.to) && !BAD.test(t.name) && !seen.has(t.to.name))
+      .sort((a, b) => /progress/i.test(b.to.name) - /progress/i.test(a.to.name))[0];
+    if (!next) break;
+    await go(next);
+    seen.add(next.to.name);
+    issue = await get();
+  }
   try {
     await call(`/rest/api/3/issue/${key}`, { method: 'PUT', body: JSON.stringify({ fields: { resolution: { name: resolutionName } } }) });
     issue = await get();
   } catch {
     /* reported below */
   }
-  return issue.fields.resolution
-    ? { key, ok: true, how: 'resolution set on edit' }
-    : { key, ok: false, how: `in "${issue.fields.status.name}" but the workflow sets no resolution` };
+  return goodDone(issue.fields.status) && issue.fields.resolution
+    ? { key, ok: true, how: `resolution set in "${issue.fields.status.name}"` }
+    : { key, ok: false, how: `ended in "${issue.fields.status.name}" without a proper resolution; resolve it by hand` };
 }
