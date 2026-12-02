@@ -104,10 +104,6 @@ modules:
     - key: resolver-fn
       handler: resolver.handler
 
-resources:
-  - key: main
-    path: src/frontend/index.jsx
-
   jira:globalPage:
     - key: evidence-desk-page
       title: Evidence Desk
@@ -119,6 +115,10 @@ resources:
   sql:
     - key: main
       engine: mysql
+
+resources:
+  - key: main
+    path: src/frontend/index.jsx
 
 app:
   id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
