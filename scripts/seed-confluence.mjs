@@ -1,10 +1,10 @@
-// Creates the demo policy and postmortem pages in the Confluence space SEC. Safe to re-run:
+// Creates the demo policy and postmortem pages in the Confluence space SECURITY. Safe to re-run:
 // a page whose title already exists in the space is skipped.
 //   export ATLASSIAN_EMAIL=... ATLASSIAN_API_TOKEN=...; node scripts/seed-confluence.mjs
-// Optional: SITE (default evidence-desk.atlassian.net), SPACE (default SEC), PROJECT (default HELP).
+// Optional: SITE (default evidence-desk.atlassian.net), SPACE (default SECURITY), PROJECT (default HELP).
 // The postmortem links the checkout incident by its real key, looked up by summary.
 const site = process.env.SITE ?? 'evidence-desk.atlassian.net';
-const space = process.env.SPACE ?? 'SEC';
+const space = process.env.SPACE ?? 'SECURITY';
 const project = process.env.PROJECT ?? 'HELP';
 const { ATLASSIAN_EMAIL: email, ATLASSIAN_API_TOKEN: token } = process.env;
 if (!email || !token) {
