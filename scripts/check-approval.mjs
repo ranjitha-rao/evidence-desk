@@ -1,7 +1,7 @@
 // Shows what Evidence Desk sees for one change request: its work type, request type,
 // resolution and JSM approvals. Read-only.
 //   export ATLASSIAN_EMAIL=... ATLASSIAN_API_TOKEN=...; node scripts/check-approval.mjs HELP-8
-import { call } from './lib/jira.mjs';
+import { call, customFields } from './lib/jira.mjs';
 
 const key = process.argv[2];
 if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(key ?? '')) {
@@ -27,4 +27,10 @@ await show('Request type', async () => {
 await show('Approvals', async () => {
   const a = await call(`/rest/servicedeskapi/request/${key}/approval`);
   return (a.values ?? []).map((v) => ({ name: v.name, finalDecision: v.finalDecision, completed: v.completedDate?.iso8601 ?? null, approvers: (v.approvers ?? []).map((x) => x.approverDecision) }));
+});
+await show('Approvals field', async () => {
+  const f = (await customFields()).find((x) => /sd-approvals$/.test(x.custom ?? ''));
+  if (!f) return 'no Approvals field on this site';
+  const i = await call(`/rest/api/3/issue/${key}?fields=${f.id}`);
+  return { field: f.id, value: (i.fields[f.id] ?? []).map((v) => ({ name: v.name, finalDecision: v.finalDecision, completed: v.completedDate?.iso8601 ?? null })) };
 });

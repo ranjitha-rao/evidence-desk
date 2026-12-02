@@ -39,7 +39,10 @@ async function findFields() {
     const matches = fields.filter((f) => normFieldName(f.name) === name);
     return (matches.find((f) => f.schema?.type === 'datetime') ?? matches[0])?.id ?? null;
   };
-  return Object.fromEntries(Object.entries(FIELD_NAMES).map(([k, name]) => [k, pick(name)]));
+  const ids = Object.fromEntries(Object.entries(FIELD_NAMES).map(([k, name]) => [k, pick(name)]));
+  // JSM's "Approvals" field, found by its type because the name can be translated.
+  ids.approvals = fields.find((f) => /sd-approvals$/.test(f.schema?.custom ?? ''))?.id ?? null;
+  return ids;
 }
 
 async function searchJql(jql, fields) {
@@ -90,8 +93,13 @@ export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policy
         const sla = await optionalJson(await api.asUser().requestJira(route`/rest/servicedeskapi/request/${issue.key}/sla`), 'SLA data');
         rec = withSla(rec, sla.values, issue, fieldIds);
       } else if (change) {
-        const ap = await optionalJson(await api.asUser().requestJira(route`/rest/servicedeskapi/request/${issue.key}/approval`), 'approvals');
-        rec = withApproval(rec, ap.values);
+        // The Approvals field holds the same data as the request API, and also works for issues
+        // created from Jira's Create button, which have no request type (the request API answers 404).
+        let approvals = fieldIds.approvals ? issue.fields?.[fieldIds.approvals] : null;
+        if (!Array.isArray(approvals) || !approvals.length) {
+          approvals = (await optionalJson(await api.asUser().requestJira(route`/rest/servicedeskapi/request/${issue.key}/approval`), 'approvals')).values;
+        }
+        rec = withApproval(rec, approvals);
       }
       records.push(rec);
     }
