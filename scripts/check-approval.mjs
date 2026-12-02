@@ -31,6 +31,11 @@ await show('Approvals', async () => {
 await show('Approvals field', async () => {
   const f = (await customFields()).find((x) => /sd-approvals$/.test(x.custom ?? ''));
   if (!f) return 'no Approvals field on this site';
-  const i = await call(`/rest/api/3/issue/${key}?fields=${f.id}`);
-  return { field: f.id, value: (i.fields[f.id] ?? []).map((v) => ({ name: v.name, finalDecision: v.finalDecision, completed: v.completedDate?.iso8601 ?? null })) };
+  // Same request the app makes: a JQL search that asks for the field.
+  const res = await call('/rest/api/3/search/jql', { method: 'POST', body: JSON.stringify({ jql: `key = ${key}`, fields: [f.id, 'summary'], maxResults: 1 }) });
+  const i = res?.issues?.[0];
+  if (!i) return { field: f.id, problem: 'search returned no issue', responseKeys: Object.keys(res ?? {}) };
+  if (!i.fields) return { field: f.id, problem: 'issue has no fields', issueKeys: Object.keys(i) };
+  const v = i.fields[f.id];
+  return { field: f.id, fieldName: f.name, returnedFields: Object.keys(i.fields), value: Array.isArray(v) ? v.map((a) => ({ name: a.name, finalDecision: a.finalDecision, completed: a.completedDate?.iso8601 ?? null })) : v ?? null };
 });
