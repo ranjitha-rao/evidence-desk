@@ -89,6 +89,7 @@ await ensureProject(HELP, 'Northwind Help', 'service_desk', [
 // Company-managed projects get screens named "<KEY>: ...". Put our fields on the first tab of each,
 // or the API refuses to set them ("not on the appropriate screen").
 step('Screens');
+const approversField = (await customFields()).find((f) => /sd-approvers$/.test(f.custom ?? ''));
 {
   const screens = [];
   for (let startAt = 0; ; ) {
@@ -104,7 +105,9 @@ step('Screens');
     if (!tabs.length) continue;
     const onScreen = new Set();
     for (const t of tabs) for (const f of await call(`/rest/api/3/screens/${s.id}/tabs/${t.id}/fields`)) onScreen.add(f.id);
-    const missing = Object.values(fieldIds).filter((id) => !onScreen.has(id));
+    // HELP screens also get JSM's Approvers field, so the script can name the approver.
+    const wanted = [...Object.values(fieldIds), ...(s.name.startsWith(`${HELP}:`) && approversField ? [approversField.id] : [])];
+    const missing = wanted.filter((id) => !onScreen.has(id));
     for (const fieldId of missing) await call(`/rest/api/3/screens/${s.id}/tabs/${tabs[0].id}/fields`, { method: 'POST', body: JSON.stringify({ fieldId }) });
     console.log(`${missing.length ? 'update' : 'keep  '} ${s.name}${missing.length ? ` (+${missing.length} fields)` : ''}`);
   }
@@ -213,7 +216,12 @@ async function addLabel(key, label) {
     }
     // Fill anything else the request type requires: users get the main user, other fields a short text.
     const { requestTypeFields = [] } = await call(`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype/${rt.id}/field`);
-    const values = { summary: summary2, description: 'Planned failover of the primary database to the replica.' };
+    // Send only fields the request type has (a new type may lack description). The error listed only
+    // description, so summary is accepted; the description is added through the issue API afterwards.
+    const onType = new Set(requestTypeFields.map((f) => f.fieldId));
+    const description2 = 'Planned failover of the primary database to the replica.';
+    const values = { summary: summary2 };
+    if (onType.has('description')) values.description = description2;
     for (const f of requestTypeFields) {
       if (!f.required || f.fieldId in values) continue;
       const type = f.jiraSchema?.type;
@@ -228,6 +236,9 @@ async function addLabel(key, label) {
       body: JSON.stringify({ serviceDeskId: desk.id, requestTypeId: rt.id, requestFieldValues: values }),
     });
     key2 = req.issueKey;
+    if (!values.description) {
+      await call(`/rest/api/3/issue/${key2}`, { method: 'PUT', body: JSON.stringify({ fields: { description: adf(description2) } }) }).catch(() => {});
+    }
     console.log(`create ${key2} ${summary2}`);
   } else console.log(`keep   ${key2} ${summary2}`);
 
@@ -240,7 +251,7 @@ async function addLabel(key, label) {
   } else if (issue2.fields.resolution) {
     problems.push(`${key2} was resolved before it was approved. Delete it (or remove its "change" label) and run this again.`);
   } else {
-    const approvers = (await customFields()).find((f) => /sd-approvers$/.test(f.custom ?? ''));
+    const approvers = approversField;
     if (approvers) {
       await call(`/rest/api/3/issue/${key2}`, { method: 'PUT', body: JSON.stringify({ fields: { [approvers.id]: [{ accountId: other.accountId }] } }) }).catch((e) =>
         problems.push(`${key2}: could not set Approvers (${e.message.slice(0, 120)}). Set it to the second user by hand.`),
@@ -256,8 +267,12 @@ async function addLabel(key, label) {
     if (!pending) {
       problems.push(`${key2}: no pending approval. Set Approvers to the second user, move it to "Waiting for approval", approve it as that user, then resolve it.`);
     } else {
-      await callB(`/rest/servicedeskapi/request/${key2}/approval/${pending.id}`, { method: 'POST', body: JSON.stringify({ decision: 'approve' }) });
-      console.log(`approve ${key2} as ${other.displayName}`);
+      try {
+        await callB(`/rest/servicedeskapi/request/${key2}/approval/${pending.id}`, { method: 'POST', body: JSON.stringify({ decision: 'approve' }) });
+        console.log(`approve ${key2} as ${other.displayName}`);
+      } catch (e) {
+        problems.push(`${key2}: the second user could not approve it (${e.message.slice(0, 160)}). Check they are an approver and have Jira Service Management access, or approve it by hand as that user, then run this again.`);
+      }
       await new Promise((r) => setTimeout(r, 3000)); // let the approval land before resolving
     }
   }
