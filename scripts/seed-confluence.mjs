@@ -53,6 +53,9 @@ for (const p of PAGES) {
     console.log(`create ${p.title} (id ${id})`);
   }
   // Labels are only writable through v1. Adding an existing label is harmless.
-  await call(`/wiki/rest/api/content/${id}/label`, { method: 'POST', body: JSON.stringify([{ prefix: 'global', name: p.label }]) });
+  await call(`/wiki/rest/api/content/${id}/label`, { method: 'POST', body: JSON.stringify([{ prefix: 'global', name: p.label }]) }).catch((e) => {
+    console.log(`       could not add label "${p.label}" to "${p.title}" (${e.message.slice(0, 120)}). Add it by hand.`);
+    process.exitCode = 1;
+  });
 }
 console.log(`Done. Use space key ${space} in Evidence Desk.`);
