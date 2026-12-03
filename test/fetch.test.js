@@ -12,6 +12,7 @@ const respond = (status, body = {}) => ({ status, ok: status < 300, json: async 
 vi.mock('@forge/api', () => {
   const requestJira = async (path, init) => {
     const p = String(path);
+    if (p.startsWith('/rest/api/3/mypermissions')) return respond(200, { permissions: { BROWSE_PROJECTS: { havePermission: !p.includes('projectKey=HIDDEN') } } });
     if (p.endsWith('/rest/api/3/field')) return respond(200, [{ id: 'customfield_10050', name: 'Approvals', schema: { custom: 'com.atlassian.servicedesk.approvals-service:sd-approvals' } }]);
     if (p.includes('/search/jql')) {
       const { jql } = JSON.parse(init.body);
@@ -38,7 +39,7 @@ vi.mock('@forge/api', () => {
 describe('fetchEvidence', () => {
   it('treats a 404 from the JSM SLA and approval endpoints as no data', async () => {
     const { fetchEvidence } = await import('../src/data/fetch.js');
-    const records = await fetchEvidence({ projectKeys: ['NW'], serviceDeskProjectKey: 'HELP', periodStart: '2026-09-01' });
+    const { records } = await fetchEvidence({ projectKeys: ['NW'], serviceDeskProjectKey: 'HELP', periodStart: '2026-09-01' });
     const change = records.find((r) => r.key === 'HELP-7');
     expect(change.approval).toBeNull();
     expect(records.find((r) => r.key === 'HELP-5').type).toBe('Incident');
@@ -46,8 +47,20 @@ describe('fetchEvidence', () => {
 
   it('reads approvals from the Approvals field when the request API has no request', async () => {
     const { fetchEvidence } = await import('../src/data/fetch.js');
-    const records = await fetchEvidence({ projectKeys: ['NW'], serviceDeskProjectKey: 'HELP', periodStart: '2026-09-01' });
+    const { records } = await fetchEvidence({ projectKeys: ['NW'], serviceDeskProjectKey: 'HELP', periodStart: '2026-09-01' });
     expect(records.find((r) => r.key === 'HELP-8').approval).toEqual({ status: 'approved', decidedAt: '2026-10-01T12:00:00+0000' });
+  });
+});
+
+describe('coverage warnings', () => {
+  it('says which sources the user could not see instead of returning silent no-evidence', async () => {
+    const { fetchEvidence } = await import('../src/data/fetch.js');
+    const { records, coverage } = await fetchEvidence({ projectKeys: ['NW'], serviceDeskProjectKey: 'HIDDEN', periodStart: '2026-09-01' });
+    expect(records.some((r) => r.source === 'jsm')).toBe(false);
+    expect(coverage).toEqual([
+      expect.stringContaining("can't browse service desk project HIDDEN"),
+      expect.stringContaining('No Confluence space was given'),
+    ]);
   });
 });
 

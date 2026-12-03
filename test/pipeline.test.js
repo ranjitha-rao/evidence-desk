@@ -105,3 +105,15 @@ describe('draft-evidence-pack', () => {
     expect(pages[0].storageBody).not.toContain('<script>');
   });
 });
+
+describe('coverage warnings', () => {
+  it('reports sources the user could not see, in the result and on the draft page', async () => {
+    const { deps, pages } = setup();
+    deps.fetchEvidence = async () => ({ records: structuredClone(RECORDS), coverage: ["You can't browse service desk project HELP as an agent."] });
+    const out = await runChecks(input, ctx, deps);
+    expect(out.coverageWarnings).toEqual(["You can't browse service desk project HELP as an agent."]);
+    await draftEvidencePack({ runId: RUN_ID, spaceKey: 'SEC' }, ctx, deps);
+    expect(pages[0].storageBody).toContain('Coverage gaps');
+    expect(pages[0].storageBody).toContain('as an agent');
+  });
+});

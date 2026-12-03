@@ -98,6 +98,13 @@ const App = () => {
       {run && (
         <Stack space="space.200">
           <Heading as="h2">Results</Heading>
+          {run.coverageWarnings?.length > 0 && (
+            <SectionMessage appearance="error" title="Results are incomplete">
+              {run.coverageWarnings.map((w) => (
+                <Text key={w}>{w}</Text>
+              ))}
+            </SectionMessage>
+          )}
           {run.injectionWarnings.length > 0 && (
             <SectionMessage appearance="warning" title="Records with suspected instructions">
               <Text>{run.injectionWarnings.map((w) => `${w.recordId} (${w.rules.join(', ')})`).join('; ')}. Their text is treated as data and cannot change a result.</Text>

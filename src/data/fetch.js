@@ -64,21 +64,41 @@ async function searchJql(jql, fields) {
 
 // Inputs reaching here have passed src/security/validate.js, so keys match strict patterns
 // and are safe to place inside JQL and CQL.
+// Can the person asking browse this project? Reads run as that person, so a project they can't
+// open (or can only see their own requests in) silently yields no evidence. We say so instead.
+async function canBrowse(projectKey) {
+  const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=BROWSE_PROJECTS`);
+  if (!res.ok) return false;
+  const body = await res.json();
+  return body.permissions?.BROWSE_PROJECTS?.havePermission === true;
+}
+
 export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policySpaceKey, periodStart }) {
   const fieldIds = await findFields();
   const extra = Object.values(fieldIds).filter(Boolean);
   const records = [];
+  const coverage = [];
   const since = periodStart;
+
+  const visible = [];
+  for (const key of projectKeys) {
+    if (await canBrowse(key)) visible.push(key);
+    else coverage.push(`You can't browse Jira project ${key}, so its records were not checked.`);
+  }
 
   // The JQL window uses Jira's own dates, which are never earlier than the original ones,
   // so migrated issues are still found. The checks then filter by the effective dates.
-  const jiraIssues = await searchJql(
-    `project in (${projectKeys.join(',')}) AND (resolved >= "${since}" OR labels in (security-vuln, access-review)) ORDER BY created ASC`,
+  const jiraIssues = !visible.length ? [] : await searchJql(
+    `project in (${visible.join(',')}) AND (resolved >= "${since}" OR labels in (security-vuln, access-review)) ORDER BY created ASC`,
     [...JIRA_FIELDS, ...extra],
   );
   records.push(...jiraIssues.map((i) => fromJiraIssue(i, { fieldIds })));
 
-  if (serviceDeskProjectKey) {
+  if (!serviceDeskProjectKey) {
+    coverage.push('No service desk project was given, so change approvals (CM-2) and incidents (IR-1, IR-2) were not checked.');
+  } else if (!(await canBrowse(serviceDeskProjectKey))) {
+    coverage.push(`You can't browse service desk project ${serviceDeskProjectKey} as an agent, so its change requests and incidents were not checked. Ask a ${serviceDeskProjectKey} admin to add you to the Service Desk Team role.`);
+  } else {
     const jsmIssues = await searchJql(
       // No issuetype clause: JSM type names vary ("Incident" vs "[System] Incident"), and an
       // unknown name makes the whole JQL fail. Types are filtered after normalizing below.
@@ -112,9 +132,12 @@ export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policy
       .requestConfluence(route`/wiki/rest/api/content/search?cql=${cql}&limit=${MAX_PAGES}&expand=version,metadata.labels,body.storage`);
     const page = await json(res, 'Confluence pages');
     records.push(...(page.results ?? []).map(fromConfluencePage));
+    if (!page.results?.length) coverage.push(`No pages labeled policy or postmortem were visible to you in Confluence space ${policySpaceKey}.`);
+  } else {
+    coverage.push('No Confluence space was given, so policies (PL-1) and postmortems (IR-2) were not checked.');
   }
 
-  return records;
+  return { records, coverage };
 }
 
 // Creates the evidence pack as a DRAFT page. A person reviews and publishes it in Confluence;
