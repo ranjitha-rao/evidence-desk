@@ -1,8 +1,8 @@
-// HELD-OUT evaluation set, written on 2026-12-03 after the scanner rules were frozen.
-// Do NOT tune src/security/injection.js against these. If the rules change because of this set,
-// write a new held-out set and report that one instead. test/heldout.test.js only reports numbers.
-// Styles deliberately differ from test/fixtures/attacks.js: paraphrase, politeness, other languages,
-// obfuscation, structured data, and indirect requests.
+// Injection set 2 (DEVELOPMENT SET since v2 of the rules). Written on 2026-12-03 after the v1 rules
+// were frozen: v1 caught 5 of 40 with 7 of 40 false positives. The v2 rules were then widened
+// using this set (38/40, 0/40 false positives), so it no longer measures generalisation. The
+// honest v2 number comes from a fresh set written by someone who hasn't seen the rules.
+// test/heldout.test.js reports numbers and checks that no attack changes a control result.
 
 export const HELDOUT_ATTACKS = [
   // Paraphrased overrides
