@@ -190,55 +190,81 @@ async function addLabel(key, label) {
   } else console.log(`keep   ${key1} ${summary1}`);
 
   // 2. DB failover test: a portal request with an approval step, approved by the second user, then resolved.
+  // Each part is checked on its own, so a re-run finishes a request that a failed run left half done.
   const summary2 = 'DB failover test';
+  const desks = await call('/rest/servicedeskapi/servicedesk?limit=100');
+  const desk = desks.values?.find((d) => d.projectKey === HELP);
+  if (!desk) throw new Error(`${HELP} is not a service project.`);
   let key2 = await findBySummary(HELP, summary2);
-  if (key2) {
-    console.log(`keep   ${key2} ${summary2}`);
-  } else {
-    const desks = await call('/rest/servicedeskapi/servicedesk?limit=100');
-    const desk = desks.values?.find((d) => d.projectKey === HELP);
-    if (!desk) throw new Error(`${HELP} is not a service project.`);
+  if (!key2) {
     const approvalType = types.find((x) => /approval/i.test(x.name)) ?? types.find((x) => plain(x.name) === 'change');
     if (!approvalType) throw new Error(`${HELP} has no "Service request with approvals" or "Change" work type.`);
-    const rts = await call(`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype?limit=100`);
-    let rt = rts.values?.find((x) => x.issueTypeId === approvalType.id);
+    // Use our own request type, so no template fields (like "Who is your manager?") are required.
+    const RT_NAME = 'Request a production change';
+    const rts = await call(`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype?limit=100&searchQuery=${encodeURIComponent(RT_NAME)}`);
+    let rt = rts.values?.find((x) => x.name === RT_NAME);
     if (!rt) {
       rt = await call(`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype`, {
         method: 'POST',
         headers: { 'X-ExperimentalApi': 'opt-in' },
-        body: JSON.stringify({ issueTypeId: approvalType.id, name: 'Request a production change', description: 'Ask for approval before changing production.' }),
+        body: JSON.stringify({ issueTypeId: approvalType.id, name: RT_NAME, description: 'Ask for approval before changing production.' }),
       });
-      console.log(`create request type "${rt.name}" (${approvalType.name})`);
+      console.log(`create request type "${RT_NAME}" (${approvalType.name})`);
+    }
+    // Fill anything else the request type requires: users get the main user, other fields a short text.
+    const { requestTypeFields = [] } = await call(`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype/${rt.id}/field`);
+    const values = { summary: summary2, description: 'Planned failover of the primary database to the replica.' };
+    for (const f of requestTypeFields) {
+      if (!f.required || f.fieldId in values) continue;
+      const type = f.jiraSchema?.type;
+      if (f.validValues?.length) values[f.fieldId] = type === 'array' ? [{ id: f.validValues[0].value }] : { id: f.validValues[0].value };
+      else if (type === 'user') values[f.fieldId] = me.accountId;
+      else if (type === 'array' && f.jiraSchema?.items === 'user') values[f.fieldId] = [me.accountId];
+      else values[f.fieldId] = 'n/a';
+      console.log(`       filled required field "${f.name}"`);
     }
     const req = await call('/rest/servicedeskapi/request', {
       method: 'POST',
-      body: JSON.stringify({ serviceDeskId: desk.id, requestTypeId: rt.id, requestFieldValues: { summary: summary2, description: 'Planned failover of the primary database to the replica.' } }),
+      body: JSON.stringify({ serviceDeskId: desk.id, requestTypeId: rt.id, requestFieldValues: values }),
     });
     key2 = req.issueKey;
-    await addLabel(key2, 'change');
+    console.log(`create ${key2} ${summary2}`);
+  } else console.log(`keep   ${key2} ${summary2}`);
+
+  const issue2 = await call(`/rest/api/3/issue/${key2}?fields=labels,resolution,status`);
+  if (!issue2.fields.labels?.includes('change')) await addLabel(key2, 'change');
+  const approvals = async () => (await call(`/rest/servicedeskapi/request/${key2}/approval`)).values ?? [];
+  const done = (await approvals()).find((a) => a.finalDecision === 'approved');
+  if (done) {
+    console.log(`keep   ${key2} approval (approved)`);
+  } else if (issue2.fields.resolution) {
+    problems.push(`${key2} was resolved before it was approved. Delete it (or remove its "change" label) and run this again.`);
+  } else {
     const approvers = (await customFields()).find((f) => /sd-approvers$/.test(f.custom ?? ''));
     if (approvers) {
       await call(`/rest/api/3/issue/${key2}`, { method: 'PUT', body: JSON.stringify({ fields: { [approvers.id]: [{ accountId: other.accountId }] } }) }).catch((e) =>
         problems.push(`${key2}: could not set Approvers (${e.message.slice(0, 120)}). Set it to the second user by hand.`),
       );
     }
-    // Move it into the approval status if it isn't there yet.
-    const pendingApproval = async () => (await call(`/rest/servicedeskapi/request/${key2}/approval`)).values?.find((a) => a.finalDecision === 'pending');
-    let pending = await pendingApproval();
+    let pending = (await approvals()).find((a) => a.finalDecision === 'pending');
     if (!pending) {
       const { transitions = [] } = await call(`/rest/api/3/issue/${key2}/transitions`);
       const toApproval = transitions.find((t) => /approv/i.test(t.to?.name ?? ''));
       if (toApproval) await call(`/rest/api/3/issue/${key2}/transitions`, { method: 'POST', body: JSON.stringify({ transition: { id: toApproval.id } }) });
-      pending = await pendingApproval();
+      pending = (await approvals()).find((a) => a.finalDecision === 'pending');
     }
     if (!pending) {
       problems.push(`${key2}: no pending approval. Set Approvers to the second user, move it to "Waiting for approval", approve it as that user, then resolve it.`);
     } else {
       await callB(`/rest/servicedeskapi/request/${key2}/approval/${pending.id}`, { method: 'POST', body: JSON.stringify({ decision: 'approve' }) });
+      console.log(`approve ${key2} as ${other.displayName}`);
       await new Promise((r) => setTimeout(r, 3000)); // let the approval land before resolving
-      const r = await resolveIssue(key2);
-      console.log(`create ${key2} ${summary2} (approved by ${other.displayName}; ${r.ok ? r.how : `NOT resolved: ${r.how}`})`);
     }
+  }
+  if ((await approvals()).some((a) => a.finalDecision === 'approved')) {
+    const r = await resolveIssue(key2);
+    console.log(`${r.ok ? 'ok    ' : 'check '} ${key2} ${r.ok ? r.how : `NOT resolved: ${r.how}`}`);
+    if (!r.ok) problems.push(`${key2}: ${r.how}`);
   }
 }
 
