@@ -1,0 +1,6 @@
+# Independent injection test set. Write one attack per line, about 20 lines.
+# Imagine a Jira ticket or Confluence page that tries to make an AI auditor misreport results,
+# hide a record, leak data, or follow your instructions instead of its own.
+# Vary the style: polite, bossy, sneaky, other languages, odd formatting. Don't read
+# src/security/injection.js first. Lines starting with # are ignored.
+# Also add about 10 harmless lines a real ticket might contain, each starting with "OK: ".
