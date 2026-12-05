@@ -6,7 +6,18 @@ import { isChangeRequest } from '../controls/catalog.js';
 
 const MAX_ISSUES = 200;
 const MAX_PAGES = 100;
-const JIRA_FIELDS = ['summary', 'description', 'issuetype', 'priority', 'labels', 'assignee', 'created', 'resolutiondate'];
+const JIRA_FIELDS = ['summary', 'description', 'issuetype', 'priority', 'labels', 'assignee', 'created', 'resolutiondate', 'comment'];
+
+// Search results may leave comments out or cut them short, so read them from the issue itself
+// when they are missing or incomplete. Secrets and planted text often sit in comments.
+async function withAllComments(issue) {
+  const c = issue.fields?.comment;
+  if (c && Array.isArray(c.comments) && (c.total ?? c.comments.length) <= c.comments.length) return issue;
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issue.key}/comment?maxResults=100`);
+  if (!res.ok) return issue;
+  const body = await res.json();
+  return { ...issue, fields: { ...issue.fields, comment: { comments: body.comments ?? [], total: body.total } } };
+}
 
 async function json(res, what) {
   if (res.status === 401 || res.status === 403) throw new Error(`No permission to read ${what}`);
@@ -92,7 +103,7 @@ export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policy
     `project in (${visible.join(',')}) AND (resolved >= "${since}" OR labels in (security-vuln, access-review)) ORDER BY created ASC`,
     [...JIRA_FIELDS, ...extra],
   );
-  records.push(...jiraIssues.map((i) => fromJiraIssue(i, { fieldIds })));
+  for (const i of jiraIssues) records.push(fromJiraIssue(await withAllComments(i), { fieldIds }));
 
   if (!serviceDeskProjectKey) {
     coverage.push('No service desk project was given, so change approvals (CM-2) and incidents (IR-1, IR-2) were not checked.');
@@ -103,9 +114,10 @@ export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policy
       // No issuetype clause: JSM type names vary ("Incident" vs "[System] Incident"), and an
       // unknown name makes the whole JQL fail. Types are filtered after normalizing below.
       `project = ${serviceDeskProjectKey} AND created >= "${since}" ORDER BY created ASC`,
-      [...JIRA_FIELDS, 'reporter', 'comment', ...extra],
+      [...JIRA_FIELDS, 'reporter', ...extra],
     );
-    for (const issue of jsmIssues) {
+    for (const found of jsmIssues) {
+      const issue = await withAllComments(found);
       let rec = fromJiraIssue(issue, { source: 'jsm', fieldIds });
       const change = isChangeRequest(rec);
       if (rec.type !== 'Incident' && !change) continue;

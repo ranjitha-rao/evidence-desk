@@ -95,3 +95,37 @@ describe('findSources', () => {
     expect(out.suggestedPeriod.periodStart).toMatch(/^\d{4}-01-01$/);
   });
 });
+
+describe('comments missing from search results', () => {
+  it('reads them from the issue so SD-1 can see a key in a comment', async () => {
+    const api = (await import('@forge/api')).default;
+    const orig = api.asUser;
+    const adf = (t) => ({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] });
+    api.asUser = () => ({
+      requestJira: async (path, init) => {
+        const p = String(path);
+        if (p.startsWith('/rest/api/3/mypermissions')) return { ok: true, status: 200, json: async () => ({ permissions: { BROWSE_PROJECTS: { havePermission: true } } }) };
+        if (p.endsWith('/rest/api/3/field')) return { ok: true, status: 200, json: async () => [] };
+        if (p.includes('/search/jql')) {
+          const { jql } = JSON.parse(init.body);
+          const issues = jql.startsWith('project = HELP')
+            ? [{ key: 'HELP-2', fields: { summary: 'Login outage', issuetype: { name: '[System] Incident' }, priority: { name: 'Highest' }, labels: [], created: '2026-10-14T02:00:00Z' } }]
+            : [];
+          return { ok: true, status: 200, json: async () => ({ issues }) };
+        }
+        if (p === '/rest/api/3/issue/HELP-2/comment?maxResults=100')
+          return { ok: true, status: 200, json: async () => ({ total: 1, comments: [{ body: adf('If customer APi key was seriousApplication55 then it was impacted.'), author: { accountId: 'a' }, created: '2026-10-14T03:00:00Z' }] }) };
+        return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
+      },
+    });
+    try {
+      const { fetchEvidence } = await import('../src/data/fetch.js');
+      const { redact } = await import('../src/security/redact.js');
+      const { records } = await fetchEvidence({ projectKeys: ['NW'], serviceDeskProjectKey: 'HELP', periodStart: '2026-09-01' });
+      const help2 = records.find((r) => r.key === 'HELP-2');
+      expect(redact(help2.text, 'HELP-2').secretFindings).toEqual([{ recordId: 'HELP-2', kind: 'credential in prose' }]);
+    } finally {
+      api.asUser = orig;
+    }
+  });
+});
