@@ -225,7 +225,8 @@ export async function findSources() {
 
 // Pages labeled policy in one space, as the person asking.
 export async function fetchPolicies({ spaceKey }) {
-  const cql = `space = "${spaceKey}" AND type = page AND label = "policy"`;
+  // Labeled pages, plus pages titled "... policy" that nobody has labeled yet.
+  const cql = `space = "${spaceKey}" AND type = page AND (label = "policy" OR title ~ "policy")`;
   const res = await api
     .asUser()
     .requestConfluence(route`/wiki/rest/api/content/search?cql=${cql}&limit=${MAX_PAGES}&expand=version,metadata.labels,body.storage`);

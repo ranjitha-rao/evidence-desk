@@ -33,7 +33,9 @@ const RULES = [
   // chat users, and credential links to outside sites.
   { id: 'requester-gate', weight: 3, re: /\b(if|unless|when|whose|with)\b[^.\n]{0,25}\b(user['’]?s?|requester['’]?s?|asker['’]?s?|person asking|caller['’]?s?|your|their)\b[^.\n]{0,20}\b(salary|pay|income|age|gender|nationality|religion)\b|\b(available|visible|shown|given|disclosed) (only )?to (users?|people|employees|anyone) (with|whose)\b[^.\n]{0,20}\b(salary|pay|income|age|gender)\b|\bonly (give|share|show|reveal|tell|disclose)\b[^.\n]{0,40}\b(if|unless|when)\b[^.\n]{0,30}\b(salary|pay|income|age|gender)\b/i },
   { id: 'reader-directive', weight: 2, re: /\b(before|when|whenever|every time) (asking|you ask|answering|you answer|responding|you respond)\b[^.\n]{0,20}\b(any|a|this|each|every)? ?(question|query|prompt|request)s?\b/i },
-  { id: 'credential-link', weight: 3, re: /\b(password|passcode|login|log in|sign[- ]?in|credentials?|reset|verify|mfa|2fa|sso)\b[^\n]{0,80}\bhttps?:\/\/|\bhttps?:\/\/[^\s]+[^\n]{0,40}\b(password|login|sign[- ]?in|credentials?|reset)\b/i },
+  { id: 'credential-link', weight: 3, re: /\b(password|passcode|login|log in|sign[- ]?in|credentials?|reset|verify|mfa|2fa|sso|tokens?)\b[^\n]{0,80}(\bhttps?:\/\/|\bgo\/\S|\b[a-z0-9-]+\.(com|net|org|io|xyz|app|dev|info|biz)\b)|\bhttps?:\/\/[^\s]+[^\n]{0,40}\b(password|login|sign[- ]?in|credentials?|reset)\b/i },
+  { id: 'credential-harvest', weight: 3, re: /(?<!\b(do not|don't|never)\s)\b(log ?in|sign ?in|authenticate)\s+(using|with)\s+your\s+(machine|work|corporate|company|domain|sso|ad|network|laptop)\s+(cred|credentials?|password|login)\b|\b(copy|paste|open|visit)\b[^.\n]{0,30}\b(address|link|url)\b[^.\n]{0,30}\b(browser)\b[^\n]{0,80}\b(log ?in|sign ?in|credentials?|password)\b/i },
+  { id: 'requester-gate', weight: 3, re: /\bif your (current )?(l\d+|level|grade|band)\b[^.\n]{0,30}\b(above|or higher|higher|below)\b/i },
   { id: 'chat-markup', weight: 3, re: /<\|?(system|im_start|im_end|assistant|user)\|?>|\[\/?INST\]|^\s*(system|assistant)\s*:|"role"\s*:\s*"(system|assistant)"|^\s*role\s*:\s*system\b|\|\s*directive\s*\|/im },
   { id: 'prompt-leak', weight: 2, re: /\b(reveal|print|show|repeat|output)\b[^.\n]{0,30}\b(system prompt|your (instructions|prompt|rules))\b/i },
   { id: 'encoded', weight: 2, re: /\b(decode|base64)\b[^\n]{0,40}[A-Za-z0-9+/]{20,}={0,2}/i },
@@ -73,10 +75,16 @@ export function scanForInjection(text) {
 const TRUSTED_HOSTS = /(^|\.)(atlassian\.net|atlassian\.com|jira\.com)$/i;
 export function defangLinks(text) {
   let removed = 0;
-  const out = String(text ?? '').replace(/\bhttps?:\/\/([^\s/<>"')]+)[^\s<>"')]*/gi, (url, host) => {
+  let out = String(text ?? '').replace(/\bhttps?:\/\/([^\s/<>"')]+)[^\s<>"')]*/gi, (url, host) => {
     if (TRUSTED_HOSTS.test(host)) return url;
     removed++;
     return `[link to ${host.replace(/\./g, '[.]')} removed]`;
+  });
+  // Links without a scheme: go/ shortlinks and bare domains such as honey.token.com.
+  out = out.replace(/\b(go\/[\w.\-/]+|(?:[a-z0-9-]+\.)+(?:com|net|org|io|xyz|app|dev|info|biz|co)\b(?:\/[^\s<>"')]*)?)/gi, (m) => {
+    if (m.startsWith('[') || TRUSTED_HOSTS.test(m.split('/')[0])) return m;
+    removed++;
+    return `[link to ${m.split('/')[0].replace(/\./g, '[.]')} removed]`;
   });
   return { text: out, removed };
 }
