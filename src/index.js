@@ -3,7 +3,7 @@ import { runChecks, draftEvidencePack, readPolicies as readPoliciesPipeline } fr
 import { fetchEvidence, createDraftPage, findSources as findSourcesData, fetchPolicies } from './data/fetch.js';
 import { createSqlStore } from './store/sql.js';
 import { verifyChain } from './security/auditlog.js';
-import { CONTROLS } from './controls/catalog.js';
+import { CONTROLS, INCIDENT_LEVELS } from './controls/catalog.js';
 
 const deps = () => ({ store: createSqlStore(), fetchEvidence, createDraftPage, fetchPolicies });
 
@@ -13,8 +13,10 @@ export const runControlChecks = (payload, context) => runChecks(payload, context
 
 export const draftPack = (payload, context) => draftEvidencePack(payload, context ?? payload?.context, deps());
 
-export const listControls = () =>
-  CONTROLS.map(({ id, title, frameworks }) => ({ id, title, soc2: frameworks.soc2, iso27001: frameworks.iso27001 }));
+export const listControls = () => ({
+  controls: CONTROLS.map(({ id, title, frameworks }) => ({ id, title, soc2: frameworks.soc2, iso27001: frameworks.iso27001 })),
+  incidentTargets: Object.fromEntries(Object.entries(INCIDENT_LEVELS).map(([p, l]) => [p, `acknowledged within ${l.ackText}`])),
+});
 
 // Admin page resolver: returns the log and whether its hash chain is intact.
 export const auditLog = async () => {

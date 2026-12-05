@@ -12,11 +12,17 @@ const respond = (status, body = {}) => ({ status, ok: status < 300, json: async 
 vi.mock('@forge/api', () => {
   const requestJira = async (path, init) => {
     const p = String(path);
-    if (p.startsWith('/rest/api/3/project/search')) return respond(200, { values: [{ key: 'NW', name: 'Northwind Web', projectTypeKey: 'software' }, { key: 'HELP', name: 'Northwind Help', projectTypeKey: 'service_desk' }] });
+    if (p.startsWith('/rest/api/3/project/search')) return respond(200, { values: [
+      { key: 'CX', name: 'Customer Experience', projectTypeKey: 'software' },
+      { key: 'NW', name: 'Northwind Web', projectTypeKey: 'software' },
+      { key: 'CLSD', name: 'Cloud Support', projectTypeKey: 'service_desk' },
+      { key: 'HELP', name: 'Northwind Help', projectTypeKey: 'service_desk' },
+    ] });
     if (p.startsWith('/rest/api/3/mypermissions')) return respond(200, { permissions: { BROWSE_PROJECTS: { havePermission: !p.includes('projectKey=HIDDEN') } } });
     if (p.endsWith('/rest/api/3/field')) return respond(200, [{ id: 'customfield_10050', name: 'Approvals', schema: { custom: 'com.atlassian.servicedesk.approvals-service:sd-approvals' } }]);
     if (p.includes('/search/jql')) {
       const { jql } = JSON.parse(init.body);
+      if (jql.startsWith('labels in')) return respond(200, { issues: [{ key: 'NW-5', fields: { project: { key: 'NW' }, labels: ['security-vuln'] } }] });
       return respond(200, { issues: jql.startsWith('project = HELP') ? [issue('HELP-7', 'Task', ['change']), issue('HELP-5', '[System] Incident'), approved] : [] });
     }
     if (p.includes('/servicedeskapi/request/')) return respond(404, { errorMessage: 'not a request' });
@@ -34,7 +40,7 @@ vi.mock('@forge/api', () => {
     if (p === '/wiki/rest/api/content') return respond(410);
     if (p.startsWith('/wiki/rest/api/content/search')) return respond(200, { results: [
       { space: { key: 'SECURITY', name: 'Security' }, metadata: { labels: { results: [{ name: 'policy' }] } } },
-      { space: { key: 'SECURITY', name: 'Security' }, metadata: { labels: { results: [{ name: 'postmortem' }] } } },
+      { id: '9', space: { key: 'SECURITY', name: 'Security' }, metadata: { labels: { results: [{ name: 'postmortem' }] } }, body: { storage: { value: '<p>Incident: HELP-1</p>' } } },
     ] });
     return respond(404);
   };
@@ -81,8 +87,10 @@ describe('findSources', () => {
   it('suggests projects, the service desk and the policy space the user can see', async () => {
     const { findSources } = await import('../src/data/fetch.js');
     const out = await findSources();
-    expect(out.jiraProjects.map((p) => p.key)).toEqual(['NW']);
-    expect(out.serviceDeskProjects.map((p) => p.key)).toEqual(['HELP']);
+    expect(out.likelyJiraProjects.map((p) => p.key)).toEqual(['NW']);
+    expect(out.likelyServiceDesks.map((p) => p.key)).toEqual(['HELP']);
+    expect(out.otherJiraProjects).toEqual(['CX']);
+    expect(out.otherServiceDesks).toEqual(['CLSD']);
     expect(out.policySpaces).toEqual([{ key: 'SECURITY', name: 'Security', policyPages: 1, postmortemPages: 1 }]);
     expect(out.suggestedPeriod.periodStart).toMatch(/^\d{4}-01-01$/);
   });

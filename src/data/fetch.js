@@ -168,26 +168,57 @@ export async function createDraftPage({ spaceKey, title, storageBody }) {
 export async function findSources() {
   const projects = await json(await api.asUser().requestJira(route`/rest/api/3/project/search?maxResults=50&orderBy=key`), 'Jira projects');
   const all = (projects.values ?? []).map((p) => ({ key: p.key, name: p.name, type: p.projectTypeKey }));
+
+  // Policy spaces, and the issue keys their postmortems link to.
   const cql = 'type = page AND label in ("policy", "postmortem")';
   const pages = await json(
-    await api.asUser().requestConfluence(route`/wiki/rest/api/content/search?cql=${cql}&limit=100&expand=space,metadata.labels`),
+    await api.asUser().requestConfluence(route`/wiki/rest/api/content/search?cql=${cql}&limit=100&expand=space,metadata.labels,body.storage`),
     'Confluence pages',
   );
   const spaces = new Map();
+  const linkedProjects = new Set();
   for (const pg of pages.results ?? []) {
     const k = pg.space?.key;
     if (!k) continue;
-    const s = spaces.get(k) ?? { key: k, name: pg.space.name, policyPages: 0, postmortemPages: 0 };
+    const sp = spaces.get(k) ?? { key: k, name: pg.space.name, policyPages: 0, postmortemPages: 0 };
     const labels = (pg.metadata?.labels?.results ?? []).map((l) => l.name);
-    if (labels.includes('policy')) s.policyPages++;
-    if (labels.includes('postmortem')) s.postmortemPages++;
-    spaces.set(k, s);
+    if (labels.includes('policy')) sp.policyPages++;
+    if (labels.includes('postmortem')) {
+      sp.postmortemPages++;
+      for (const key of fromConfluencePage(pg).linkedKeys) linkedProjects.add(key.split('-')[0]);
+    }
+    spaces.set(k, sp);
   }
+
+  // Projects that hold audit evidence: security or access-review labels, a code reviewer, or a
+  // JSM request labeled change. This narrows a busy site to the projects worth checking.
+  const signal = new Map();
+  const bump = (key, why) => signal.set(key, new Set([...(signal.get(key) ?? []), why]));
+  const fieldIds = await findFields().catch(() => ({}));
+  const reviewerClause = fieldIds.reviewer ? ` OR cf[${fieldIds.reviewer.replace('customfield_', '')}] is not EMPTY` : '';
+  const hits = await searchJql(`labels in (security-vuln, access-review, change)${reviewerClause} ORDER BY updated DESC`, ['project', 'labels']).catch(() => []);
+  for (const i of hits) {
+    const key = i.fields?.project?.key;
+    if (!key) continue;
+    for (const l of i.fields.labels ?? []) if (['security-vuln', 'access-review', 'change'].includes(l)) bump(key, `label ${l}`);
+    if (reviewerClause) bump(key, 'issues with a code reviewer');
+  }
+  for (const key of linkedProjects) bump(key, 'linked from a postmortem page');
+
+  const withSignals = (p) => ({ ...p, signals: [...(signal.get(p.key) ?? [])] });
+  const software = all.filter((p) => p.type !== 'service_desk').map(withSignals);
+  const desks = all.filter((p) => p.type === 'service_desk').map(withSignals);
+  const likely = (list) => list.filter((p) => p.signals.length);
   const year = new Date().getUTCFullYear();
   return {
-    jiraProjects: all.filter((p) => p.type !== 'service_desk'),
-    serviceDeskProjects: all.filter((p) => p.type === 'service_desk'),
+    note:
+      'Use the likely lists. If a likely list has exactly the items to use, run the checks and say which keys you used. ' +
+      'If a likely list is empty, or there are several likely service desks or spaces, ask the user to choose, showing the likely ones first. Never propose every project.',
+    likelyJiraProjects: likely(software),
+    likelyServiceDesks: likely(desks),
     policySpaces: [...spaces.values()],
+    otherJiraProjects: software.filter((p) => !p.signals.length).map((p) => p.key),
+    otherServiceDesks: desks.filter((p) => !p.signals.length).map((p) => p.key),
     suggestedPeriod: { periodStart: `${year}-01-01`, periodEnd: `${year}-12-31`, note: 'Current calendar year. Checks only count what has already happened.' },
   };
 }
