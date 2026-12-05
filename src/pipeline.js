@@ -161,6 +161,7 @@ export async function draftEvidencePack(payload, context, deps) {
   });
   return {
     pageUrl: page.url,
+    howToFind: `If the link does not open, go to Confluence, open space ${spaceKey}, and choose Drafts (or search for the page title).`,
     status: 'draft',
     note: 'The page is a draft. A person must review and publish it in Confluence.',
     claimsKept: verdict.kept.length,

@@ -159,8 +159,9 @@ export async function createDraftPage({ spaceKey, title, storageBody }) {
   }
   const page = await res.json();
   const base = page._links?.base ?? spaces._links?.base ?? '';
-  const link = page._links?.editui ?? page._links?.webui;
-  return { id: page.id, url: base && link ? base + link : null };
+  // A plain path with no query string: the resumedraft link carries "&", which chat renderers
+  // escape to "&amp;", and the link then fails. The edit-v2 path opens drafts directly.
+  return { id: page.id, url: base ? `${base}/spaces/${encodeURIComponent(spaceKey)}/pages/edit-v2/${page.id}` : null };
 }
 
 // Lists what the person asking can see, so the agent can suggest keys instead of making them type them.

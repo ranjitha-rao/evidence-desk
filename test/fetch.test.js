@@ -79,7 +79,7 @@ describe('createDraftPage', () => {
   it('creates a draft through the v2 pages API using the space id', async () => {
     const { createDraftPage } = await import('../src/data/fetch.js');
     const page = await createDraftPage({ spaceKey: 'SECURITY', title: 'Pack', storageBody: '<p>x</p>' });
-    expect(page).toEqual({ id: '123', url: 'https://x.atlassian.net/wiki/pages/resumedraft.action?draftId=123' });
+    expect(page).toEqual({ id: '123', url: 'https://x.atlassian.net/wiki/spaces/SECURITY/pages/edit-v2/123' });
   });
 });
 
