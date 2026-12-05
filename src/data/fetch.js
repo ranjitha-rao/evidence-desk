@@ -162,3 +162,32 @@ export async function createDraftPage({ spaceKey, title, storageBody }) {
   const link = page._links?.editui ?? page._links?.webui;
   return { id: page.id, url: base && link ? base + link : null };
 }
+
+// Lists what the person asking can see, so the agent can suggest keys instead of making them type them.
+// Read-only and user-scoped, like every other read.
+export async function findSources() {
+  const projects = await json(await api.asUser().requestJira(route`/rest/api/3/project/search?maxResults=50&orderBy=key`), 'Jira projects');
+  const all = (projects.values ?? []).map((p) => ({ key: p.key, name: p.name, type: p.projectTypeKey }));
+  const cql = 'type = page AND label in ("policy", "postmortem")';
+  const pages = await json(
+    await api.asUser().requestConfluence(route`/wiki/rest/api/content/search?cql=${cql}&limit=100&expand=space,metadata.labels`),
+    'Confluence pages',
+  );
+  const spaces = new Map();
+  for (const pg of pages.results ?? []) {
+    const k = pg.space?.key;
+    if (!k) continue;
+    const s = spaces.get(k) ?? { key: k, name: pg.space.name, policyPages: 0, postmortemPages: 0 };
+    const labels = (pg.metadata?.labels?.results ?? []).map((l) => l.name);
+    if (labels.includes('policy')) s.policyPages++;
+    if (labels.includes('postmortem')) s.postmortemPages++;
+    spaces.set(k, s);
+  }
+  const year = new Date().getUTCFullYear();
+  return {
+    jiraProjects: all.filter((p) => p.type !== 'service_desk'),
+    serviceDeskProjects: all.filter((p) => p.type === 'service_desk'),
+    policySpaces: [...spaces.values()],
+    suggestedPeriod: { periodStart: `${year}-01-01`, periodEnd: `${year}-12-31`, note: 'Current calendar year. Checks only count what has already happened.' },
+  };
+}

@@ -17,6 +17,7 @@ export const RunChecksInput = z
     policySpaceKey: spaceKey.optional(),
     periodStart: isoDate,
     periodEnd: isoDate,
+    incidentPriority: z.enum(['P1', 'P2', 'P3']).optional(),
     controlIds: z
       .string()
       .max(200)

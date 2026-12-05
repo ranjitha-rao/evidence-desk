@@ -17,7 +17,7 @@ export async function runChecks(payload, context, deps) {
     return { error: parsed.error };
   }
   const input = parsed.value;
-  const period = { start: input.periodStart, end: input.periodEnd };
+  const period = { start: input.periodStart, end: input.periodEnd, incidentPriority: input.incidentPriority };
 
   const got = await deps.fetchEvidence(input);
   const fetched = Array.isArray(got) ? got : got.records;

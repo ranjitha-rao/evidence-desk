@@ -117,3 +117,24 @@ describe('coverage warnings', () => {
     expect(pages[0].storageBody).toContain('as an agent');
   });
 });
+
+describe('incident priority', () => {
+  it('checks P2 incidents against the 4-hour target when asked', async () => {
+    const { runControls } = await import('../src/controls/catalog.js');
+    const inc = (id, priority, mins) => ({ id, key: id, citeKey: id, source: 'jsm', type: 'Incident', priority, firstResponseMinutes: mins, createdAt: '2026-10-01T00:00:00Z' });
+    const records = [inc('H-1', 'High', 90), inc('H-2', 'High', 300), inc('H-3', 'Highest', 45)];
+    const period = { start: '2026-09-01', end: '2026-12-31', incidentPriority: 'P2' };
+    const [ir1] = runControls(records, period, { secretFindings: [] }, ['IR-1']);
+    expect(ir1.title).toBe('Priority 2 incidents are acknowledged within 4 hours');
+    expect(ir1.summary).toBe('1 of 2 P2 incidents were acknowledged within 4 hours.');
+    expect(ir1.exceptions).toEqual([{ recordId: 'H-2', reason: 'Acknowledged after 300 minutes' }]);
+    const [p1] = runControls(records, { ...period, incidentPriority: undefined }, { secretFindings: [] }, ['IR-1']);
+    expect(p1.summary).toBe('0 of 1 P1 incidents were acknowledged within 30 minutes.');
+  });
+
+  it('rejects an unknown incident priority', async () => {
+    const { deps } = setup();
+    const out = await runChecks({ ...input, incidentPriority: 'P9' }, ctx, deps);
+    expect(out.error).toMatch(/incidentPriority/);
+  });
+});

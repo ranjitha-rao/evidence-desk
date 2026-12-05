@@ -33,6 +33,10 @@ Built on Forge for Atlassian Codegeist 2026. Design doc: requirements, architect
 | AC-1 | Quarterly access reviews | CC6.2 | A.5.18 |
 | SD-1 | No secrets in tickets or pages | CC6.1 | A.8.12 |
 
+IR-1 and IR-2 check P1 incidents (Jira priority Highest) by default. Ask about P2 or P3 and the agent passes `incidentPriority`: the same rules with a 4-hour or 24-hour acknowledgement target (`INCIDENT_LEVELS` in `src/controls/catalog.js`).
+
+If you don't name projects, a service desk or a space, the agent calls `find-sources` (projects and spaces you can see) and uses the current calendar year, then tells you what it used.
+
 ### Migrated issues
 
 If a site keeps dates from a previous tool in Date Time fields named `Original created`, `Original resolved` or `Original first response`, the checks use those dates. Without these fields, they use Jira's own dates. The demo site uses them because Jira's CSV importer can't backdate issues.

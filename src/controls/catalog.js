@@ -18,11 +18,20 @@ const inPeriod = (iso, period) => {
 
 const daysBetween = (a, b) => (Date.parse(b) - Date.parse(a)) / DAY_MS;
 
-function result(control, { evidence, exceptions, summary, noEvidence = false }) {
+// Incident levels for IR-1 and IR-2. P1 is the audit control; P2 and P3 use the same rules with
+// longer acknowledgement targets. Teams can change these targets to match their own policy.
+export const INCIDENT_LEVELS = {
+  P1: { jiraPriority: 'Highest', ackMinutes: 30, ackText: '30 minutes' },
+  P2: { jiraPriority: 'High', ackMinutes: 240, ackText: '4 hours' },
+  P3: { jiraPriority: 'Medium', ackMinutes: 1440, ackText: '24 hours' },
+};
+const levelOf = (period) => period.incidentPriority ?? 'P1';
+
+function result(control, { evidence, exceptions, summary, noEvidence = false, title }) {
   const status = noEvidence ? 'no_evidence' : exceptions.length === 0 ? 'pass' : 'fail';
   return {
     controlId: control.id,
-    title: control.title,
+    title: title ?? control.title,
     frameworks: control.frameworks,
     status,
     summary,
@@ -83,10 +92,12 @@ export const CONTROLS = [
     frameworks: { soc2: 'CC7.4', iso27001: 'A.5.26' },
     check(records, period) {
       const incidents = records.filter(
-        (r) => r.source === 'jsm' && r.type === 'Incident' && r.priority === 'Highest' && inPeriod(r.createdAt, period),
+        (r) => r.source === 'jsm' && r.type === 'Incident' && r.priority === INCIDENT_LEVELS[levelOf(period)].jiraPriority && inPeriod(r.createdAt, period),
       );
+      const P = levelOf(period);
+      const L = INCIDENT_LEVELS[P];
       const exceptions = incidents
-        .filter((r) => r.firstResponseMinutes == null || r.firstResponseMinutes > 30)
+        .filter((r) => r.firstResponseMinutes == null || r.firstResponseMinutes > L.ackMinutes)
         .map((r) => ({
           recordId: r.id,
           reason: r.firstResponseMinutes == null ? 'No first response recorded' : `Acknowledged after ${r.firstResponseMinutes} minutes`,
@@ -95,7 +106,8 @@ export const CONTROLS = [
         evidence: incidents.map((r) => r.id),
         exceptions,
         noEvidence: incidents.length === 0,
-        summary: `${incidents.length - exceptions.length} of ${incidents.length} P1 incidents were acknowledged within 30 minutes.`,
+        summary: `${incidents.length - exceptions.length} of ${incidents.length} ${P} incidents were acknowledged within ${L.ackText}.`,
+        title: P === 'P1' ? undefined : `Priority ${P.slice(1)} incidents are acknowledged within ${L.ackText}`,
       });
     },
   },
@@ -105,8 +117,9 @@ export const CONTROLS = [
     frameworks: { soc2: 'CC7.5', iso27001: 'A.5.27' },
     check(records, period) {
       const incidents = records.filter(
-        (r) => r.source === 'jsm' && r.type === 'Incident' && r.priority === 'Highest' && inPeriod(r.createdAt, period),
+        (r) => r.source === 'jsm' && r.type === 'Incident' && r.priority === INCIDENT_LEVELS[levelOf(period)].jiraPriority && inPeriod(r.createdAt, period),
       );
+      const P = levelOf(period);
       const postmortems = new Set(
         records.filter((r) => r.source === 'confluence' && r.labels?.includes('postmortem')).flatMap((r) => r.linkedKeys ?? []),
       );
@@ -117,7 +130,8 @@ export const CONTROLS = [
         evidence: incidents.map((r) => r.id),
         exceptions,
         noEvidence: incidents.length === 0,
-        summary: `${incidents.length - exceptions.length} of ${incidents.length} P1 incidents have a postmortem page.`,
+        summary: `${incidents.length - exceptions.length} of ${incidents.length} ${P} incidents have a postmortem page.`,
+        title: P === 'P1' ? undefined : `Priority ${P.slice(1)} incidents have a post-incident review`,
       });
     },
   },

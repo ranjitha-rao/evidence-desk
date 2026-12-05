@@ -1,6 +1,6 @@
 // Forge entry points: wires the pipeline to real Atlassian APIs and Forge SQL.
 import { runChecks, draftEvidencePack } from './pipeline.js';
-import { fetchEvidence, createDraftPage } from './data/fetch.js';
+import { fetchEvidence, createDraftPage, findSources as findSourcesData } from './data/fetch.js';
 import { createSqlStore } from './store/sql.js';
 import { verifyChain } from './security/auditlog.js';
 import { CONTROLS } from './controls/catalog.js';
@@ -20,4 +20,13 @@ export const listControls = () =>
 export const auditLog = async () => {
   const entries = await createSqlStore().listAudit();
   return { entries: entries.slice(-200), chain: verifyChain(entries) };
+};
+
+// Suggests project, service desk and space keys the person can see. Errors become a message the agent can relay.
+export const findSources = async () => {
+  try {
+    return await findSourcesData();
+  } catch (e) {
+    return { error: String(e.message ?? e).slice(0, 200) };
+  }
 };

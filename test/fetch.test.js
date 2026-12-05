@@ -12,6 +12,7 @@ const respond = (status, body = {}) => ({ status, ok: status < 300, json: async 
 vi.mock('@forge/api', () => {
   const requestJira = async (path, init) => {
     const p = String(path);
+    if (p.startsWith('/rest/api/3/project/search')) return respond(200, { values: [{ key: 'NW', name: 'Northwind Web', projectTypeKey: 'software' }, { key: 'HELP', name: 'Northwind Help', projectTypeKey: 'service_desk' }] });
     if (p.startsWith('/rest/api/3/mypermissions')) return respond(200, { permissions: { BROWSE_PROJECTS: { havePermission: !p.includes('projectKey=HIDDEN') } } });
     if (p.endsWith('/rest/api/3/field')) return respond(200, [{ id: 'customfield_10050', name: 'Approvals', schema: { custom: 'com.atlassian.servicedesk.approvals-service:sd-approvals' } }]);
     if (p.includes('/search/jql')) {
@@ -31,6 +32,10 @@ vi.mock('@forge/api', () => {
       return respond(200, { id: '123', _links: { editui: '/pages/resumedraft.action?draftId=123' } });
     }
     if (p === '/wiki/rest/api/content') return respond(410);
+    if (p.startsWith('/wiki/rest/api/content/search')) return respond(200, { results: [
+      { space: { key: 'SECURITY', name: 'Security' }, metadata: { labels: { results: [{ name: 'policy' }] } } },
+      { space: { key: 'SECURITY', name: 'Security' }, metadata: { labels: { results: [{ name: 'postmortem' }] } } },
+    ] });
     return respond(404);
   };
   return { default: { asUser: () => ({ requestJira, requestConfluence }) }, route };
@@ -69,5 +74,16 @@ describe('createDraftPage', () => {
     const { createDraftPage } = await import('../src/data/fetch.js');
     const page = await createDraftPage({ spaceKey: 'SECURITY', title: 'Pack', storageBody: '<p>x</p>' });
     expect(page).toEqual({ id: '123', url: 'https://x.atlassian.net/wiki/pages/resumedraft.action?draftId=123' });
+  });
+});
+
+describe('findSources', () => {
+  it('suggests projects, the service desk and the policy space the user can see', async () => {
+    const { findSources } = await import('../src/data/fetch.js');
+    const out = await findSources();
+    expect(out.jiraProjects.map((p) => p.key)).toEqual(['NW']);
+    expect(out.serviceDeskProjects.map((p) => p.key)).toEqual(['HELP']);
+    expect(out.policySpaces).toEqual([{ key: 'SECURITY', name: 'Security', policyPages: 1, postmortemPages: 1 }]);
+    expect(out.suggestedPeriod.periodStart).toMatch(/^\d{4}-01-01$/);
   });
 });
