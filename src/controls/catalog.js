@@ -183,13 +183,25 @@ export const CONTROLS = [
     frameworks: { soc2: 'CC6.2', iso27001: 'A.5.18' },
     check(records, period) {
       const reviews = records.filter((r) => r.source === 'jira' && r.labels?.includes('access-review') && r.resolvedAt);
-      const quarters = quartersIn(period);
       const covered = new Set(reviews.map((r) => quarterOf(r.resolvedAt)));
-      const exceptions = quarters.filter((q) => !covered.has(q)).map((q) => ({ recordId: null, reason: `No completed access review in ${q}` }));
+      // A quarter is required only if the period covers all of it and it has already ended. A quarter
+      // the period only touches, or one still in progress, counts if it has a review and is otherwise
+      // listed as not assessable, never as a failure.
+      const asOf = period.asOf ? Date.parse(period.asOf) : Date.now();
+      const start = Date.parse(period.start);
+      const end = Math.min(Date.parse(period.end) + DAY_MS - 1, asOf);
+      const all = quartersIn(period);
+      const full = all.filter((q) => quarterStart(q) >= start && quarterEnd(q) <= end);
+      const partial = all.filter((q) => !full.includes(q));
+      const assessed = [...full, ...partial.filter((q) => covered.has(q))].sort();
+      const skipped = partial.filter((q) => !covered.has(q));
+      const exceptions = full.filter((q) => !covered.has(q)).map((q) => ({ recordId: `Quarter ${q}`, reason: `No completed access review in ${q}` }));
+      const note = skipped.length ? ` Not assessable yet (period covers only part of the quarter, or it hasn't ended): ${skipped.join(', ')}.` : '';
       return result(this, {
-        evidence: reviews.filter((r) => quarters.includes(quarterOf(r.resolvedAt))).map((r) => r.id),
+        evidence: reviews.filter((r) => assessed.includes(quarterOf(r.resolvedAt))).map((r) => r.id),
         exceptions,
-        summary: `${quarters.length - exceptions.length} of ${quarters.length} quarters had a completed access review.`,
+        noEvidence: assessed.length === 0,
+        summary: `${assessed.length - exceptions.length} of ${assessed.length} quarters had a completed access review.${note}`,
       });
     },
   },
@@ -221,6 +233,9 @@ export function quarterOf(iso) {
   const d = new Date(iso);
   return `${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
 }
+
+const quarterStart = (q) => Date.UTC(Number(q.slice(0, 4)), (Number(q.slice(-1)) - 1) * 3, 1);
+const quarterEnd = (q) => Date.UTC(Number(q.slice(0, 4)), Number(q.slice(-1)) * 3, 1) - 1;
 
 export function quartersIn(period) {
   const out = [];

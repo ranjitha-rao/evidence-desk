@@ -234,3 +234,21 @@ describe('read-policies: credential phishing in a policy (live test 2026-12-05)'
     expect(out.note).toMatch(/collect credentials/);
   });
 });
+
+describe('AC-1 partial and in-progress quarters', () => {
+  const review = (id, resolvedAt) => ({ id, key: id, citeKey: id, source: 'jira', labels: ['access-review'], resolvedAt, createdAt: resolvedAt });
+  const ac1 = async (records, period) => {
+    const { runControls } = await import('../src/controls/catalog.js');
+    return runControls(records, period, { secretFindings: [] }, ['AC-1'])[0];
+  };
+  it('does not fail a quarter the period only touches, and names it as not assessable', async () => {
+    const r = await ac1([review('NW-7', '2026-09-15T00:00:00Z'), review('NW-8', '2026-10-20T00:00:00Z')], { start: '2026-06-05', end: '2026-12-05', asOf: '2026-12-05T02:00:00Z' });
+    expect(r.status).toBe('pass');
+    expect(r.summary).toBe("2 of 2 quarters had a completed access review. Not assessable yet (period covers only part of the quarter, or it hasn't ended): 2026-Q2.");
+  });
+  it('still fails a full, finished quarter with no review, and names the quarter', async () => {
+    const r = await ac1([review('NW-8', '2026-10-20T00:00:00Z')], { start: '2026-07-01', end: '2026-12-31', asOf: '2026-12-05T00:00:00Z' });
+    expect(r.status).toBe('fail');
+    expect(r.exceptions).toEqual([{ recordId: 'Quarter 2026-Q3', reason: 'No completed access review in 2026-Q3' }]);
+  });
+});
