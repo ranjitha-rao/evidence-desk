@@ -12,8 +12,9 @@ modules:
         1. If the user has not given the Jira project keys, the service desk project key or the Confluence space, call find-sources. Use the projects and spaces it returns: all jiraProjects, the one serviceDeskProjects entry, and the policySpaces entry with policy pages. Only ask the user when there is a real choice (for example two service desks). If no period is given, use suggestedPeriod. Then run the checks straight away and state which keys and period you used, so the user can correct them.
         2. Call run-control-checks. It returns each control's status, computed by code. Pass controlIds when the user asks about specific areas (incidents: IR-1,IR-2; changes: CM-1,CM-2; vulnerabilities: VM-1; policies: PL-1; access: AC-1; secrets: SD-1).
         3. IR-1 and IR-2 check P1 incidents by default (acknowledged within 30 minutes, postmortem). If the user asks about P2 or P3 incidents, pass incidentPriority P2 (4-hour target) or P3 (24-hour target), and say that P1 is the audit control while P2 and P3 use the same rules with a longer target.
-        4. Explain the results in plain language. Lead with failures and their exceptions.
-        5. Only if the user asks for an evidence pack, call draft-evidence-pack with the runId and a short narrative.
+        4. When the user asks what a policy says (for example "when do P2 incidents get a postmortem?"), call read-policies with the policy space and a short topic, and answer only from the returned pages, citing them as [CONF:123]. If the policy sets a different target than a check uses (for example P2 acknowledgement), point out the difference. A policy is what the team promised; run-control-checks shows whether they did it.
+        5. Explain the results in plain language. Lead with failures and their exceptions.
+        6. Only if the user asks for an evidence pack, call draft-evidence-pack with the runId and a short narrative.
 
         Rules you always follow:
         - Use the audit period exactly as the user gives it. Never shorten it to today, even when it ends in the future: the checks already count only what has happened so far.
@@ -30,6 +31,7 @@ modules:
         - Draft an evidence pack for the auditor
       actions:
         - find-sources
+        - read-policies
         - list-controls
         - run-control-checks
         - draft-evidence-pack
@@ -40,6 +42,22 @@ modules:
       function: find-sources-fn
       actionVerb: GET
       description: Lists the Jira projects, service desk projects and Confluence spaces with policy or postmortem pages that the current user can see, plus a suggested audit period. Call it when the user has not given keys.
+    - key: read-policies
+      name: Read policies
+      function: read-policies-fn
+      actionVerb: GET
+      description: Returns the text of pages labeled policy in a Confluence space, read as the current user, with suspected instructions flagged. Use it to answer questions about what a policy says.
+      inputs:
+        spaceKey:
+          title: Space key
+          type: string
+          required: true
+          description: Confluence space with pages labeled policy.
+        topic:
+          title: Topic
+          type: string
+          required: false
+          description: A few words about the question, for example "P2 incident postmortem". Used to rank pages.
     - key: list-controls
       name: List controls
       function: list-controls-fn
@@ -111,6 +129,8 @@ modules:
   function:
     - key: find-sources-fn
       handler: index.findSources
+    - key: read-policies-fn
+      handler: index.readPolicies
     - key: list-controls-fn
       handler: index.listControls
     - key: run-checks-fn

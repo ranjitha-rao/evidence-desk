@@ -191,3 +191,13 @@ export async function findSources() {
     suggestedPeriod: { periodStart: `${year}-01-01`, periodEnd: `${year}-12-31`, note: 'Current calendar year. Checks only count what has already happened.' },
   };
 }
+
+// Pages labeled policy in one space, as the person asking.
+export async function fetchPolicies({ spaceKey }) {
+  const cql = `space = "${spaceKey}" AND type = page AND label = "policy"`;
+  const res = await api
+    .asUser()
+    .requestConfluence(route`/wiki/rest/api/content/search?cql=${cql}&limit=${MAX_PAGES}&expand=version,metadata.labels,body.storage`);
+  const page = await json(res, 'Confluence policy pages');
+  return (page.results ?? []).map(fromConfluencePage);
+}

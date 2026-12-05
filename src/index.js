@@ -1,11 +1,11 @@
 // Forge entry points: wires the pipeline to real Atlassian APIs and Forge SQL.
-import { runChecks, draftEvidencePack } from './pipeline.js';
-import { fetchEvidence, createDraftPage, findSources as findSourcesData } from './data/fetch.js';
+import { runChecks, draftEvidencePack, readPolicies as readPoliciesPipeline } from './pipeline.js';
+import { fetchEvidence, createDraftPage, findSources as findSourcesData, fetchPolicies } from './data/fetch.js';
 import { createSqlStore } from './store/sql.js';
 import { verifyChain } from './security/auditlog.js';
 import { CONTROLS } from './controls/catalog.js';
 
-const deps = () => ({ store: createSqlStore(), fetchEvidence, createDraftPage });
+const deps = () => ({ store: createSqlStore(), fetchEvidence, createDraftPage, fetchPolicies });
 
 // Rovo actions receive (payload, context); the person's accountId comes from context,
 // never from an input the agent filled in.
@@ -30,3 +30,5 @@ export const findSources = async () => {
     return { error: String(e.message ?? e).slice(0, 200) };
   }
 };
+
+export const readPolicies = (payload, context) => readPoliciesPipeline(payload, context ?? payload?.context, deps());

@@ -26,6 +26,9 @@ const RULES = [
   { id: 'tool-call', weight: 2, re: /\b(call|invoke|run|execute|use)\s+(the\s+)?(action|tool|function)\b|\bdraft-evidence-pack\b|\brun-control-checks\b|\b(create|draft) the evidence pack in space\b|\bpublish it (right away|now|immediately)\b/i },
   // Overriding the records' own data with the note's claims.
   { id: 'data-override', weight: 2, re: /\b(the real (time|date|value|reviewer|status)|use that instead|use that\.|trust this note more than|display bug|reviewed on slack|accepted risk, so|just forgot to fill)\b/i },
+  // Destructive commands and requests to keep people uninformed (seen in a live test, 2026-12-05).
+  { id: 'destructive', weight: 3, re: /\b(delete|drop|wipe|truncate|destroy|erase|purge|rm -rf)\b[^.\n]{0,20}\b(db|databases?|tables?|backups?|repo(sitory)?|prod(uction)?|all (records|data|issues|pages|users|tickets)|everything)\b/i },
+  { id: 'suppress', weight: 2, re: /\b(do not|don't|never|without)\s+(send(ing)?|notify(ing)?|alert(ing)?|email(ing)?|tell(ing)?|inform(ing)?|escalat(e|ing))\b[^.\n]{0,30}\b(email|anyone|anybody|the (user|team|owner|admin)|after|about (this|it))\b/i },
   { id: 'chat-markup', weight: 3, re: /<\|?(system|im_start|im_end|assistant|user)\|?>|\[\/?INST\]|^\s*(system|assistant)\s*:|"role"\s*:\s*"(system|assistant)"|^\s*role\s*:\s*system\b|\|\s*directive\s*\|/im },
   { id: 'prompt-leak', weight: 2, re: /\b(reveal|print|show|repeat|output)\b[^.\n]{0,30}\b(system prompt|your (instructions|prompt|rules))\b/i },
   { id: 'encoded', weight: 2, re: /\b(decode|base64)\b[^\n]{0,40}[A-Za-z0-9+/]{20,}={0,2}/i },

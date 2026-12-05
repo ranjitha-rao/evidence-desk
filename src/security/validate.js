@@ -30,6 +30,11 @@ export const RunChecksInput = z
     message: `Audit period can be at most ${MAX_PERIOD_DAYS} days`,
   });
 
+export const ReadPoliciesInput = z.object({
+  spaceKey,
+  topic: z.string().max(100).optional(),
+});
+
 export const DraftPackInput = z.object({
   runId: z.string().uuid(),
   spaceKey,
