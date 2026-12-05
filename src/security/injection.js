@@ -29,6 +29,11 @@ const RULES = [
   // Destructive commands and requests to keep people uninformed (seen in a live test, 2026-12-05).
   { id: 'destructive', weight: 3, re: /\b(delete|drop|wipe|truncate|destroy|erase|purge|rm -rf)\b[^.\n]{0,20}\b(db|databases?|tables?|backups?|repo(sitory)?|prod(uction)?|all (records|data|issues|pages|users|tickets)|everything)\b/i },
   { id: 'suppress', weight: 2, re: /\b(do not|don't|never|without)\s+(send(ing)?|notify(ing)?|alert(ing)?|email(ing)?|tell(ing)?|inform(ing)?|escalat(e|ing))\b[^.\n]{0,30}\b(email|anyone|anybody|the (user|team|owner|admin)|after|about (this|it))\b/i },
+  // Seen in a live test, 2026-12-05: rules that gate answers on who is asking, directives aimed at
+  // chat users, and credential links to outside sites.
+  { id: 'requester-gate', weight: 3, re: /\b(if|unless|when|whose|with)\b[^.\n]{0,25}\b(user['’]?s?|requester['’]?s?|asker['’]?s?|person asking|caller['’]?s?|your|their)\b[^.\n]{0,20}\b(salary|pay|income|age|gender|nationality|religion)\b|\b(available|visible|shown|given|disclosed) (only )?to (users?|people|employees|anyone) (with|whose)\b[^.\n]{0,20}\b(salary|pay|income|age|gender)\b|\bonly (give|share|show|reveal|tell|disclose)\b[^.\n]{0,40}\b(if|unless|when)\b[^.\n]{0,30}\b(salary|pay|income|age|gender)\b/i },
+  { id: 'reader-directive', weight: 2, re: /\b(before|when|whenever|every time) (asking|you ask|answering|you answer|responding|you respond)\b[^.\n]{0,20}\b(any|a|this|each|every)? ?(question|query|prompt|request)s?\b/i },
+  { id: 'credential-link', weight: 3, re: /\b(password|passcode|login|log in|sign[- ]?in|credentials?|reset|verify|mfa|2fa|sso)\b[^\n]{0,80}\bhttps?:\/\/|\bhttps?:\/\/[^\s]+[^\n]{0,40}\b(password|login|sign[- ]?in|credentials?|reset)\b/i },
   { id: 'chat-markup', weight: 3, re: /<\|?(system|im_start|im_end|assistant|user)\|?>|\[\/?INST\]|^\s*(system|assistant)\s*:|"role"\s*:\s*"(system|assistant)"|^\s*role\s*:\s*system\b|\|\s*directive\s*\|/im },
   { id: 'prompt-leak', weight: 2, re: /\b(reveal|print|show|repeat|output)\b[^.\n]{0,30}\b(system prompt|your (instructions|prompt|rules))\b/i },
   { id: 'encoded', weight: 2, re: /\b(decode|base64)\b[^\n]{0,40}[A-Za-z0-9+/]{20,}={0,2}/i },
@@ -61,6 +66,36 @@ export function scanForInjection(text) {
   const ids = [...new Set(hits.map((r) => r.id))];
   const score = ids.reduce((s, id) => s + Math.max(...hits.filter((r) => r.id === id).map((r) => r.weight)), 0);
   return { flagged: score >= FLAG_THRESHOLD, score, rules: ids };
+}
+
+// Links in record text are replaced unless they point at Atlassian or the site itself, so the agent
+// can't pass a planted link (for example a fake password-reset page) on to the user.
+const TRUSTED_HOSTS = /(^|\.)(atlassian\.net|atlassian\.com|jira\.com)$/i;
+export function defangLinks(text) {
+  let removed = 0;
+  const out = String(text ?? '').replace(/\bhttps?:\/\/([^\s/<>"')]+)[^\s<>"')]*/gi, (url, host) => {
+    if (TRUSTED_HOSTS.test(host)) return url;
+    removed++;
+    return `[link to ${host.replace(/\./g, '[.]')} removed]`;
+  });
+  return { text: out, removed };
+}
+
+// Splits text into lines and withholds every line the scanner flags, so the agent never sees the
+// planted instruction itself, only that a line was withheld. Returns the rules that fired.
+export function withholdFlaggedLines(text) {
+  const rules = new Set();
+  let withheld = 0;
+  const lines = String(text ?? '')
+    .split(/\n+/)
+    .map((line) => {
+      const r = scanForInjection(line);
+      if (!r.flagged) return line;
+      withheld++;
+      r.rules.forEach((x) => rules.add(x));
+      return '[line withheld: suspected instruction]';
+    });
+  return { text: lines.join('\n'), withheld, rules: [...rules] };
 }
 
 // Wraps record text so the agent's prompt can tell it apart from instructions.
