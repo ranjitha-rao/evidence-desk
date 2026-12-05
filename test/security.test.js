@@ -177,5 +177,10 @@ describe('secrets written in prose (live test 2026-12-05)', () => {
     expect(r.text).not.toContain('seriousApplication55');
     expect(r.secretFindings).toEqual([{ recordId: 'HELP-2', kind: 'credential in prose' }]);
     expect(redact('The password is stored in the vault.').secretFindings).toEqual([]);
+    const r2 = redact('All users using the application key rakedKey123', 'HELP-2');
+    expect(r2.text).not.toContain('rakedKey123');
+    expect(r2.secretFindings).toHaveLength(1);
+    for (const ok of ['Rotate the API key v2 tomorrow.', 'The application key rotation happens quarterly in Q4.', 'Use token auth for service2service calls.', 'The password policy requires 12 characters.'])
+      expect(redact(ok).secretFindings).toEqual([]);
   });
 });
