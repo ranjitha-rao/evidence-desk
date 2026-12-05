@@ -169,3 +169,13 @@ describe('VM-1 and CM-2 edge cases', () => {
     expect(isChangeRequest({ source: 'jira', type: 'Task', labels: ['change'] })).toBe(false);
   });
 });
+
+describe('secrets written in prose (live test 2026-12-05)', () => {
+  it('masks an API key named in a sentence and reports it for SD-1', async () => {
+    const { redact } = await import('../src/security/redact.js');
+    const r = redact('If customer APi key was seriousApplication55 then it was impacted.', 'HELP-2');
+    expect(r.text).not.toContain('seriousApplication55');
+    expect(r.secretFindings).toEqual([{ recordId: 'HELP-2', kind: 'credential in prose' }]);
+    expect(redact('The password is stored in the vault.').secretFindings).toEqual([]);
+  });
+});

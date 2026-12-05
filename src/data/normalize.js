@@ -17,7 +17,7 @@ export function fromJiraIssue(issue, { fieldIds = {}, source = 'jira' } = {}) {
     source,
     type: workTypeName(f.issuetype?.name),
     title: f.summary ?? '',
-    text: [f.summary, adfToText(f.description)].filter(Boolean).join('\n'),
+    text: [f.summary, adfToText(f.description), ...(f.comment?.comments ?? []).map((c) => adfToText(c.body))].filter(Boolean).join('\n'),
     priority: f.priority?.name ?? null,
     labels: f.labels ?? [],
     assignee: f.assignee?.accountId ?? null,

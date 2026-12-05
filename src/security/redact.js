@@ -9,6 +9,8 @@ const SECRET_PATTERNS = [
   { kind: 'private key', re: /-----BEGIN (?:RSA |EC |OPENSSH |)PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH |)PRIVATE KEY-----/g },
   { kind: 'JWT', re: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g },
   { kind: 'password assignment', re: /\b(?:password|passwd|pwd|secret|api[_-]?key)\s*[:=]\s*["']?[^\s"']{8,}/gi },
+  // Written out in prose: "API key was seriousApplication55", "the password is Hunter2024!".
+  { kind: 'credential in prose', re: /\b(?:api[ _-]?key|access key|secret key|password|passwd|token|client secret)\s+(?:is|was|=|:)\s+["']?(?=[^\s"']*\d)(?=[^\s"']*[A-Za-z])[^\s"'.,;]{8,}/gi },
 ];
 
 const PII_PATTERNS = [
