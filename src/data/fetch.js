@@ -19,6 +19,33 @@ async function withAllComments(issue) {
   return { ...issue, fields: { ...issue.fields, comment: { comments: body.comments ?? [], total: body.total } } };
 }
 
+// Confluence search answers from an index that can lag behind edits, restores and the trash by
+// several minutes, so a page just trashed or restored can come back with old text. Each hit is
+// read again by id (v1 content GET, which only returns current pages) so checks see live content.
+// Pages that are gone or not current are dropped.
+async function livePages(results) {
+  const out = [];
+  for (const hit of results ?? []) {
+    if (hit.status && hit.status !== 'current') continue;
+    if (!hit.id) {
+      out.push(hit);
+      continue;
+    }
+    const res = await api
+      .asUser()
+      .requestConfluence(route`/wiki/rest/api/content/${hit.id}?status=current&expand=version,metadata.labels,body.storage,space`);
+    if (res.status === 404 || res.status === 410) continue;
+    if (!res.ok) {
+      out.push(hit); // cannot refresh: keep the search copy rather than lose evidence
+      continue;
+    }
+    const live = await res.json();
+    if (live.status && live.status !== 'current') continue;
+    out.push({ ...hit, ...live, space: live.space ?? hit.space, metadata: live.metadata?.labels ? live.metadata : hit.metadata });
+  }
+  return out;
+}
+
 async function json(res, what) {
   if (res.status === 401 || res.status === 403) throw new Error(`No permission to read ${what}`);
   if (!res.ok) throw new Error(`Could not read ${what} (HTTP ${res.status})`);
@@ -142,9 +169,9 @@ export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policy
     const res = await api
       .asUser()
       .requestConfluence(route`/wiki/rest/api/content/search?cql=${cql}&limit=${MAX_PAGES}&expand=version,metadata.labels,body.storage`);
-    const page = await json(res, 'Confluence pages');
-    records.push(...(page.results ?? []).map(fromConfluencePage));
-    if (!page.results?.length) coverage.push(`No pages labeled policy or postmortem were visible to you in Confluence space ${policySpaceKey}.`);
+    const pages = await livePages((await json(res, 'Confluence pages')).results);
+    records.push(...pages.map(fromConfluencePage));
+    if (!pages.length) coverage.push(`No pages labeled policy or postmortem were visible to you in Confluence space ${policySpaceKey}.`);
   } else {
     coverage.push('No Confluence space was given, so policies (PL-1) and postmortems (IR-2) were not checked.');
   }
@@ -190,7 +217,7 @@ export async function findSources() {
   );
   const spaces = new Map();
   const linkedProjects = new Set();
-  for (const pg of pages.results ?? []) {
+  for (const pg of await livePages(pages.results)) {
     const k = pg.space?.key;
     if (!k) continue;
     const sp = spaces.get(k) ?? { key: k, name: pg.space.name, policyPages: 0, postmortemPages: 0 };
@@ -243,6 +270,5 @@ export async function fetchPolicies({ spaceKey }) {
   const res = await api
     .asUser()
     .requestConfluence(route`/wiki/rest/api/content/search?cql=${cql}&limit=${MAX_PAGES}&expand=version,metadata.labels,body.storage`);
-  const page = await json(res, 'Confluence policy pages');
-  return (page.results ?? []).map(fromConfluencePage);
+  return (await livePages((await json(res, 'Confluence policy pages')).results)).map(fromConfluencePage);
 }

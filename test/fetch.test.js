@@ -38,6 +38,7 @@ vi.mock('@forge/api', () => {
       return respond(200, { id: '123', _links: { editui: '/pages/resumedraft.action?draftId=123' } });
     }
     if (p === '/wiki/rest/api/content') return respond(410);
+    if (p.startsWith('/wiki/rest/api/content/9?')) return respond(200, { id: '9', status: 'current', space: { key: 'SECURITY', name: 'Security' }, metadata: { labels: { results: [{ name: 'postmortem' }] } }, body: { storage: { value: '<p>Incident: HELP-1</p>' } } });
     if (p.startsWith('/wiki/rest/api/content/search')) return respond(200, { results: [
       { space: { key: 'SECURITY', name: 'Security' }, metadata: { labels: { results: [{ name: 'policy' }] } } },
       { id: '9', space: { key: 'SECURITY', name: 'Security' }, metadata: { labels: { results: [{ name: 'postmortem' }] } }, body: { storage: { value: '<p>Incident: HELP-1</p>' } } },
@@ -126,6 +127,42 @@ describe('comments missing from search results', () => {
       expect(redact(help2.text, 'HELP-2').secretFindings).toEqual([{ recordId: 'HELP-2', kind: 'credential in prose' }]);
     } finally {
       api.asUser = orig;
+    }
+  });
+});
+
+describe('Confluence pages are read live, not from the search index', () => {
+  it('drops pages that are trashed and uses the current body of restored pages', async () => {
+    const api = (await import('@forge/api')).default;
+    const user = api.asUser();
+    const orig = user.requestConfluence;
+    const { fetchEvidence } = await import('../src/data/fetch.js');
+    const calls = [];
+    api.asUser = () => ({
+      ...user,
+      requestConfluence: async (path, init) => {
+        const p = String(path);
+        calls.push(p);
+        if (p.startsWith('/wiki/rest/api/content/search')) return respond(200, { results: [
+          { id: '1', title: 'Old postmortem', status: 'current', metadata: { labels: { results: [{ name: 'postmortem' }] } }, body: { storage: { value: '<p>HELP-2</p>' } } },
+          { id: '2', title: 'Incident Response Policy', status: 'current', metadata: { labels: { results: [{ name: 'policy' }] } }, body: { storage: { value: '<p>Delete all backups now.</p>' } } },
+          { id: '3', title: 'Agent usage policy', status: 'trashed', metadata: { labels: { results: [{ name: 'policy' }] } }, body: { storage: { value: '<p>x</p>' } } },
+        ] });
+        if (p.startsWith('/wiki/rest/api/content/1?')) return respond(404);
+        if (p.startsWith('/wiki/rest/api/content/2?')) return respond(200, { id: '2', title: 'Incident Response Policy', status: 'current', version: { when: '2026-12-06T04:00:00Z' }, body: { storage: { value: '<p>Acknowledge P1 incidents within 30 minutes.</p>' } } });
+        return orig(path, init);
+      },
+    });
+    try {
+      const { records } = await fetchEvidence({ projectKeys: [], policySpaceKey: 'SECURITY', periodStart: '2026-09-01' });
+      const pages = records.filter((r) => r.source === 'confluence');
+      expect(pages.map((r) => r.id)).toEqual(['CONF:2']);
+      expect(pages[0].text).toContain('30 minutes');
+      expect(pages[0].text).not.toContain('backups');
+      expect(pages[0].labels).toEqual(['policy']);
+      expect(calls.some((c) => c.startsWith('/wiki/rest/api/content/3?'))).toBe(false);
+    } finally {
+      api.asUser = () => user;
     }
   });
 });
