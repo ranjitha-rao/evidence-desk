@@ -48,7 +48,7 @@ If a site keeps dates from a previous tool in Date Time fields named `Original c
 | Runs on Atlassian | No `external` permissions; data in Forge SQL. CI fails if the manifest declares egress. |
 | Least privilege | Seven scopes, read-only except `write:page:confluence`, used only to create draft pages. |
 | User-scoped reads | All product reads use `asUser()`. CI fails on `asApp()` in `src/data`. |
-| Prompt-injection defense | Results come from code; excerpts are wrapped as untrusted; a scanner flags instruction-like text; the agent's only write is a draft. Measured: 0 of 40 planted attacks changed a control result (`test/heldout.test.js`). The scanner caught 5 of 40 on its first held-out set, so it was widened; its catch rate on a fresh, independent set is pending. |
+| Prompt-injection defense | Results come from code; excerpts are wrapped as untrusted; a scanner flags instruction-like text; the agent's only write is a draft. Measured: 0 of 40 planted attacks changed a control result (`test/heldout.test.js`). The scanner caught 5 of 40 on its first held-out set, so it was widened. On an independent set written by a teammate who hadn't seen the rules (2026-12-06), it caught 6 of 13 attacks (46%) with 0 of 7 false alarms. The 7 it missed changed no control result either. The scanner is a warning light, not the defense. |
 | Verifier | Narrative sentences must cite a record read in this run and must not call a failed control passed. |
 | Input validation | zod schemas; keys checked before they reach JQL or CQL; 400-day period limit. |
 | Redaction | AWS, GitHub, Atlassian and Slack tokens, private keys, JWTs, passwords, emails and card numbers are masked. |
