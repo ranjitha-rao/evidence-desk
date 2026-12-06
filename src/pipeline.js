@@ -1,6 +1,6 @@
 // The two agent actions, written against injected dependencies so tests run without Forge.
 import { randomUUID } from 'node:crypto';
-import { runControls, INCIDENT_LEVELS } from './controls/catalog.js';
+import { runControls, INCIDENT_LEVELS, CONTROLS } from './controls/catalog.js';
 import { redact } from './security/redact.js';
 import { scanForInjection, wrapUntrusted, defangLinks, withholdFlaggedLines } from './security/injection.js';
 import { parseInput, RunChecksInput, DraftPackInput, ReadPoliciesInput } from './security/validate.js';
@@ -185,6 +185,16 @@ export function renderPack(run, verdict) {
   const gaps = run.coverageWarnings?.length
     ? `<h2>Coverage gaps</h2><ul>${run.coverageWarnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`
     : '';
+  // A pack built from a partial run says so, so nobody can hand an auditor a pack that quietly drops controls.
+  const ran = new Set(run.results.map((r) => r.controlId));
+  const skipped = CONTROLS.filter((c) => !ran.has(c.id));
+  const p = run.inputs.incidentPriority && run.inputs.incidentPriority !== 'P1' ? run.inputs.incidentPriority : null;
+  const scope = skipped.length || p
+    ? `<h2>Scope limits</h2><ul>` +
+      (skipped.length ? `<li>Not checked in this run: ${skipped.map((c) => `${esc(c.id)} (${esc(c.title)})`).join(', ')}. This pack is not a complete control assessment.</li>` : '') +
+      (p ? `<li>IR-1 and IR-2 were run for ${esc(p)} incidents, not P1, which is the audit control.</li>` : '') +
+      `</ul>`
+    : '';
   const flags = run.injectionFlags.length
     ? `<h2>Records with suspected instructions</h2><ul>${run.injectionFlags.map((f) => `<li>${esc(f.recordId)}: ${esc(f.rules.join(', '))}</li>`).join('')}</ul>`
     : '';
@@ -192,6 +202,7 @@ export function renderPack(run, verdict) {
     `<p>Period ${esc(run.inputs.periodStart)} to ${esc(run.inputs.periodEnd)}. ` +
     `${counts.pass ?? 0} passed, ${counts.fail ?? 0} failed, ${counts.no_evidence ?? 0} had no evidence. ` +
     `${run.records.length} records read.</p>` +
+    scope +
     gaps +
     `<h2>Control results</h2><p>Computed by code. The agent cannot change these.</p>` +
     `<table><tbody><tr><th>Control</th><th>Title</th><th>SOC 2 / ISO 27001</th><th>Status</th><th>Result</th><th>Exceptions</th></tr>${rows}</tbody></table>` +

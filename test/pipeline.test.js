@@ -252,3 +252,14 @@ describe('AC-1 partial and in-progress quarters', () => {
     expect(r.exceptions).toEqual([{ recordId: 'Quarter 2026-Q3', reason: 'No completed access review in 2026-Q3' }]);
   });
 });
+
+describe('partial runs', () => {
+  it('a pack from a run that left out controls says which, so it is not passed off as complete', async () => {
+    const { deps, pages } = setup();
+    await runChecks({ ...input, controlIds: 'CM-1,CM-2,IR-1,IR-2,VM-1,AC-1' }, ctx, deps);
+    await draftEvidencePack({ runId: RUN_ID, spaceKey: 'SEC' }, ctx, deps);
+    expect(pages[0].storageBody).toContain('Not checked in this run: PL-1');
+    expect(pages[0].storageBody).toContain('SD-1');
+    expect(pages[0].storageBody).toContain('not a complete control assessment');
+  });
+});
