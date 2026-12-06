@@ -263,3 +263,13 @@ describe('partial runs', () => {
     expect(pages[0].storageBody).toContain('not a complete control assessment');
   });
 });
+
+describe('postmortem links', () => {
+  it('finds the incident key in the title, a smart link or a Jira macro', async () => {
+    const { fromConfluencePage } = await import('../src/data/normalize.js');
+    const page = (title, value) => fromConfluencePage({ id: '1', title, body: { storage: { value } }, metadata: { labels: { results: [{ name: 'postmortem' }] } } });
+    expect(page('Postmortem: HELP-2 SSO outage', '<p>Root cause</p>').linkedKeys).toContain('HELP-2');
+    expect(page('Postmortem', '<p><a href="https://x.atlassian.net/browse/HELP-2" data-card-appearance="inline">link</a></p>').linkedKeys).toContain('HELP-2');
+    expect(page('Postmortem', '<ac:structured-macro ac:name="jira"><ac:parameter ac:name="key">HELP-2</ac:parameter></ac:structured-macro>').linkedKeys).toContain('HELP-2');
+  });
+});

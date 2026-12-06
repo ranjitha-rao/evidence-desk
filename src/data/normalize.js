@@ -71,7 +71,8 @@ export function fromConfluencePage(page) {
     text: [page.title, body].filter(Boolean).join('\n'),
     labels: (page.metadata?.labels?.results ?? []).map((l) => l.name),
     updatedAt: page.version?.when ?? null,
-    linkedKeys: [...new Set(body.match(ISSUE_KEY_RE) ?? [])],
+    // Keys anywhere in the page: its text, its title, and inside links or Jira macros in the markup.
+    linkedKeys: [...new Set([body, page.title ?? '', page.body?.storage?.value ?? ''].flatMap((t) => t.match(ISSUE_KEY_RE) ?? []))],
   };
 }
 
