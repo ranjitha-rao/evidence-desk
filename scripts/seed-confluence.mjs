@@ -4,6 +4,7 @@
 // Optional: SITE, SPACE (default SECURITY), PROJECT (default HELP).
 // The postmortem links the checkout incident by its real key, looked up by summary.
 import { call } from './lib/jira.mjs';
+import { seedPages } from '../seed/pages.mjs';
 
 const space = process.env.SPACE ?? 'SECURITY';
 const project = process.env.PROJECT ?? 'HELP';
@@ -32,12 +33,7 @@ async function ensureSpace() {
 }
 const spaceId = await ensureSpace();
 
-const PAGES = [
-  { title: 'Information Security Policy', label: 'policy', body: '<p>Owner: Security</p><p>Last reviewed: 2026-03-01</p><p>This policy sets how Northwind Ledger protects customer data.</p>' },
-  { title: 'Acceptable Use Policy', label: 'policy', body: '<p>Owner: IT</p><p>Last reviewed: 2025-06-01</p><p>Rules for using company devices and accounts.</p>' },
-  { title: 'Incident Response Policy', label: 'policy', body: '<p>Owner: Security</p><p>Last reviewed: 2026-07-15</p><p>P1 incidents are acknowledged within 30 minutes and get a postmortem.</p>' },
-  { title: 'Postmortem: Checkout returning 500 errors', label: 'postmortem', body: `<p>Incident: ${incident}</p><p>Root cause: a bad deploy of 2.4. Rolled back after 2 hours.</p><p>Actions: add a canary stage.</p>` },
-];
+const PAGES = seedPages(incident);
 
 for (const p of PAGES) {
   const existing = await call(`/wiki/api/v2/pages?space-id=${spaceId}&title=${encodeURIComponent(p.title)}&limit=1`);

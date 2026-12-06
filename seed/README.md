@@ -15,6 +15,13 @@ node scripts/seed-site.mjs
 
 It's safe to re-run, because anything that exists is kept. If a step can't be automated on your site, it stops or lists what to do by hand at the end. The manual route below is how the first site was built, and it still works.
 
+## Reset the demo before recording
+
+```sh
+node scripts/cleanup-demo.mjs           # lists what it would change
+node scripts/cleanup-demo.mjs --apply   # restores seeded pages and descriptions, removes added comments and extra policy pages
+```
+
 ## Why "Original" date fields
 
 Jira's CSV importer can't set an issue's Created or Resolved dates. It stamps them with the import time. Teams that migrate from another tool hit the same problem, and they keep the old dates in custom fields. Evidence Desk reads three optional fields by name, and prefers them when they're set:
