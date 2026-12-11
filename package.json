@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@forge/api": "8.5.0",
-    "@forge/sql": "4.0.10",
+    "@forge/sql": "4.0.12",
     "zod": "4.6.7",
     "@forge/resolver": "2.0.2",
     "@forge/react": "12.6.0",
