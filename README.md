@@ -9,6 +9,8 @@ Built on Forge for Atlassian Codegeist 2026. Design doc: requirements, architect
 
 **Code decides every result; the agent only puts it into words.**
 
+Demo video: https://youtu.be/i-fp2lXSXJo
+
 ## How it works
 
 | Step | Where |
