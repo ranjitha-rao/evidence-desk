@@ -106,7 +106,9 @@ async function searchJql(jql, fields) {
 // open (or can only see their own requests in) silently yields no evidence. We say so instead.
 async function canBrowse(projectKey, { asAgent = false } = {}) {
   const perms = asAgent ? 'BROWSE_PROJECTS,SERVICEDESK_AGENT' : 'BROWSE_PROJECTS';
-  const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=${perms}`);
+  let res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=${perms}`);
+  // A site without that permission key answers 400: fall back to Browse alone (the empty-search warning still applies).
+  if (!res.ok && asAgent) res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=BROWSE_PROJECTS`);
   if (!res.ok) return false;
   const body = await res.json();
   if (body.permissions?.BROWSE_PROJECTS?.havePermission !== true) return false;
