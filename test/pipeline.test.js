@@ -112,9 +112,15 @@ describe('coverage warnings', () => {
     deps.fetchEvidence = async () => ({ records: structuredClone(RECORDS), coverage: ["You can't browse service desk project HELP as an agent."] });
     const out = await runChecks(input, ctx, deps);
     expect(out.coverageWarnings).toEqual(["You can't browse service desk project HELP as an agent."]);
+    expect(Object.keys(out).indexOf('headline')).toBeLessThan(Object.keys(out).indexOf('results'));
+    expect(out.headline).toMatch(/^RESULTS INCOMPLETE.*as an agent/);
     await draftEvidencePack({ runId: RUN_ID, spaceKey: 'SEC' }, ctx, deps);
     expect(pages[0].storageBody).toContain('Coverage gaps');
     expect(pages[0].storageBody).toContain('as an agent');
+    const jsmOnly = await runChecks(input, ctx, { ...deps, fetchEvidence: async () => ({ records: structuredClone(RECORDS).filter((r) => r.source !== 'jsm'), coverage: ['x'] }) });
+    const cm2 = jsmOnly.results.find((r) => r.controlId === 'CM-2');
+    expect(cm2.status).toBe('no_evidence');
+    expect(cm2.summary).toContain('Results incomplete');
   });
 });
 
