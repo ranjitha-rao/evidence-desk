@@ -18,7 +18,13 @@ vi.mock('@forge/api', () => {
       { key: 'CLSD', name: 'Cloud Support', projectTypeKey: 'service_desk' },
       { key: 'HELP', name: 'Northwind Help', projectTypeKey: 'service_desk' },
     ] });
-    if (p.startsWith('/rest/api/3/mypermissions')) return respond(200, { permissions: { BROWSE_PROJECTS: { havePermission: !p.includes('projectKey=HIDDEN') } } });
+    if (p.startsWith('/rest/api/3/mypermissions')) {
+      // CUST: a portal customer, who can browse but is not an agent.
+      const browse = !p.includes('projectKey=HIDDEN');
+      const perms = { BROWSE_PROJECTS: { havePermission: browse } };
+      if (p.includes('SERVICEDESK_AGENT')) perms.SERVICEDESK_AGENT = { havePermission: browse && !p.includes('projectKey=CUST') };
+      return respond(200, { permissions: perms });
+    }
     if (p.endsWith('/rest/api/3/field')) return respond(200, [{ id: 'customfield_10050', name: 'Approvals', schema: { custom: 'com.atlassian.servicedesk.approvals-service:sd-approvals' } }]);
     if (p.includes('/search/jql')) {
       const { jql } = JSON.parse(init.body);
@@ -73,6 +79,23 @@ describe('coverage warnings', () => {
       expect.stringContaining("can't browse service desk project HIDDEN"),
       expect.stringContaining('No Confluence space was given'),
     ]);
+  });
+});
+
+describe('portal customers', () => {
+  it('warns when the person can browse the service desk only as a portal customer', async () => {
+    const { fetchEvidence } = await import('../src/data/fetch.js');
+    const { records, coverage } = await fetchEvidence({ projectKeys: ['NW'], serviceDeskProjectKey: 'CUST', periodStart: '2026-09-01' });
+    expect(records.some((r) => r.source === 'jsm')).toBe(false);
+    expect(coverage[0]).toContain("can't browse service desk project CUST as an agent");
+  });
+});
+
+describe('empty service desk', () => {
+  it('warns when the service desk search returns nothing', async () => {
+    const { fetchEvidence } = await import('../src/data/fetch.js');
+    const { coverage } = await fetchEvidence({ projectKeys: ['NW'], serviceDeskProjectKey: 'EMPTY', periodStart: '2026-09-01' });
+    expect(coverage[0]).toContain('No requests in service desk project EMPTY');
   });
 });
 

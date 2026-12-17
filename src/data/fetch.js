@@ -104,11 +104,16 @@ async function searchJql(jql, fields) {
 // and are safe to place inside JQL and CQL.
 // Can the person asking browse this project? Reads run as that person, so a project they can't
 // open (or can only see their own requests in) silently yields no evidence. We say so instead.
-async function canBrowse(projectKey) {
-  const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=BROWSE_PROJECTS`);
+async function canBrowse(projectKey, { asAgent = false } = {}) {
+  const perms = asAgent ? 'BROWSE_PROJECTS,SERVICEDESK_AGENT' : 'BROWSE_PROJECTS';
+  const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=${perms}`);
   if (!res.ok) return false;
   const body = await res.json();
-  return body.permissions?.BROWSE_PROJECTS?.havePermission === true;
+  if (body.permissions?.BROWSE_PROJECTS?.havePermission !== true) return false;
+  // JSM grants Browse Projects to portal customers too, but a customer's searches return only
+  // their own requests. So for a service desk the person must also be an agent.
+  if (asAgent && body.permissions?.SERVICEDESK_AGENT) return body.permissions.SERVICEDESK_AGENT.havePermission === true;
+  return true;
 }
 
 export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policySpaceKey, periodStart }) {
@@ -134,7 +139,7 @@ export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policy
 
   if (!serviceDeskProjectKey) {
     coverage.push('No service desk project was given, so change approvals (CM-2) and incidents (IR-1, IR-2) were not checked.');
-  } else if (!(await canBrowse(serviceDeskProjectKey))) {
+  } else if (!(await canBrowse(serviceDeskProjectKey, { asAgent: true }))) {
     coverage.push(`You can't browse service desk project ${serviceDeskProjectKey} as an agent, so its change requests and incidents were not checked. Ask a ${serviceDeskProjectKey} admin to add you to the Service Desk Team role.`);
   } else {
     const jsmIssues = await searchJql(
@@ -143,6 +148,9 @@ export async function fetchEvidence({ projectKeys, serviceDeskProjectKey, policy
       `project = ${serviceDeskProjectKey} AND created >= "${since}" ORDER BY created ASC`,
       [...JIRA_FIELDS, 'reporter', ...extra],
     );
+    if (!jsmIssues.length) {
+      coverage.push(`No requests in service desk project ${serviceDeskProjectKey} since ${since} were visible to you, so change approval (CM-2) and incident (IR-1, IR-2) results may be incomplete.`);
+    }
     for (const found of jsmIssues) {
       const issue = await withAllComments(found);
       let rec = fromJiraIssue(issue, { source: 'jsm', fieldIds });
